@@ -429,6 +429,7 @@ wifi_GASConfiguration_t * Get_wifi_gas_conf_object(void);
 wifi_interworking_t * Get_wifi_object_interworking_parameter(uint8_t vap_instance_number);
 wifi_back_haul_sta_t * get_wifi_object_sta_parameter(uint8_t vapIndex);
 rdk_wifi_vap_info_t* get_wifidb_rdk_vap_info(uint8_t vapIndex);
+int get_ap_index_from_clientmac(mac_address_t mac_addr);
 rdk_wifi_vap_info_t* get_wifidb_rdk_vaps(uint8_t radio_index);
 int convert_radio_index_to_radio_name(int index,char *name);
 wifi_global_param_t* get_wifidb_wifi_global_param(void);
@@ -492,11 +493,13 @@ void hotspot_timing_start(void);
 void hotspot_timing_stop(void);
 int reboot_device(void* arg);
 
-#if defined(CONFIG_IEEE80211BE) && !defined(CONFIG_GENERIC_MLO)
+#if defined(CONFIG_IEEE80211BE)
 void update_mld_groups(webconfig_subdoc_decoded_data_t *data, char **vap_names,
     unsigned int vap_names_size, wifi_dbg_type_t log_type);
+#if !defined(CONFIG_GENERIC_MLO)
 void update_mlo_rfc_enable(bool init);
-#endif /* CONFIG_IEEE80211BE && !CONFIG_GENERIC_MLO */
+#endif /* !CONFIG_GENERIC_MLO */
+#endif /* CONFIG_IEEE80211BE */
 wifi_vap_info_t *get_mlo_partner_link_by_link_id(wifi_vap_info_t *vapInfo, UINT link_id);
 wifi_mld_common_info_t *get_mld_from_vap_info(wifi_vap_info_t *vap);
 void update_apmld_map(apmld_map_t *apmld_map);
