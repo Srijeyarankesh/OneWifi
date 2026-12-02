@@ -94,6 +94,7 @@ static int push_blob_data(webconfig_subdoc_data_t *data, webconfig_subdoc_type_t
 static wifi_mgr_t mgr;
 static wifi_rfc_dml_parameters_t rfc;
 static int apply_by_name_calls, apply_by_name_ret, request_apply_ret, migrate_ret, request_apply_calls;
+static int apply_by_name_fail_call, notified_moves;
 static wifi_mgr_t *get_wifimgr_obj(void) { return &mgr; }
 static unsigned int getTotalNumberVAPs(void) { return 2; }
 #define VAP_INDEX(cap, index) ((void)(cap), (index))
@@ -101,11 +102,20 @@ static bool isVapPrivate(unsigned int index) { return index < 2; }
 static char *getVAPName(unsigned int index) { static char names[2][32] = { "private_ssid_2g", "private_ssid_5g" }; return names[index]; }
 static int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data, char **names,
     unsigned int num)
-{ (void)ctrl; (void)data; assert(num == 2 && strcmp(names[0], "private_ssid_2g") == 0); apply_by_name_calls++; return apply_by_name_ret; }
+{
+    (void)ctrl; (void)data; assert(num == 2 && strcmp(names[0], "private_ssid_2g") == 0);
+    return (++apply_by_name_calls == apply_by_name_fail_call) ? RETURN_ERR : apply_by_name_ret;
+}
 static wifi_rfc_dml_parameters_t *get_wifi_db_rfc_parameters(void) { return &rfc; }
 static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data)
 { (void)ctrl; (void)data; request_apply_calls++; if (request_apply_ret == RETURN_OK && data->repurposed_vap == webconfig_repurposed_vap_enable) rfc.repurposed_vap_enable = true; return request_apply_ret; }
-static bool webconfig_repurposed_vap_security_migrate(webconfig_subdoc_decoded_data_t *data) { (void)data; return migrate_ret; }
+/* migrate_ret is the number of private vaps moved to WPA3-Personal-Transition, indexes 0 and 1 */
+static unsigned int webconfig_repurposed_vap_security_migrate(webconfig_subdoc_decoded_data_t *data,
+    unsigned int *moved)
+{ (void)data; for (int i = 0; i < migrate_ret; i++) moved[i] = (unsigned int)i; return (unsigned int)migrate_ret; }
+static void notify_repurposed_vap_security_migrate(wifi_ctrl_t *ctrl, const unsigned int *moved,
+    unsigned int num_moved)
+{ (void)ctrl; for (unsigned int i = 0; i < num_moved; i++) assert(moved[i] == i); notified_moves += (int)num_moved; }
 '''
 
 MAIN = r'''
@@ -223,15 +233,31 @@ int main(void)
     assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_ERR);
     data.repurposed_vap = UNCHANGED;
     assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_ERR);
-    /* a successful enable migrates the private vaps once, as before */
+    /* a failed apply of the moved modes fails the enable, and XPC is not told of them: the retry
+     * applies the received subdoc */
     request_apply_ret = RETURN_OK;
-    migrate_ret = true;
+    migrate_ret = 2;
     data.repurposed_vap = ENABLE;
     apply_by_name_calls = 0;
+    apply_by_name_fail_call = 2;
+    assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_ERR && apply_by_name_calls == 2);
+    assert(notified_moves == 0);
+    apply_by_name_fail_call = 0;
+    rfc.repurposed_vap_enable = false;
+    /* a successful enable migrates the private vaps once, as before, and tells XPC of each move */
+    apply_by_name_calls = 0;
     assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_OK && apply_by_name_calls == 2);
-    /* already enabled: no migration */
+    assert(notified_moves == 2);
+    /* already enabled: no migration, no notification */
     apply_by_name_calls = 0;
     assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_OK && apply_by_name_calls == 1);
+    assert(notified_moves == 2);
+    /* an enable that moves nothing: no second apply, no notification */
+    rfc.repurposed_vap_enable = false;
+    migrate_ret = 0;
+    apply_by_name_calls = 0;
+    assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_OK && apply_by_name_calls == 1);
+    assert(notified_moves == 2);
 
     printf("Repurposed2GVap tests passed\n");
     return 0;

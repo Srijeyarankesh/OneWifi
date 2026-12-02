@@ -2263,13 +2263,14 @@ int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
     return RETURN_OK;
 }
 
-/* Move the WPA2-Personal private VAPs, but 6 GHz, to WPA3-Personal-Transition. */
-static bool webconfig_repurposed_vap_security_migrate(webconfig_subdoc_decoded_data_t *data)
+/* Move the WPA2-Personal private VAPs, but 6 GHz, to WPA3-Personal-Transition. Returns the number
+ * of VAPs moved, their indexes in moved (room for MAX_VAP). */
+static unsigned int webconfig_repurposed_vap_security_migrate(webconfig_subdoc_decoded_data_t *data,
+    unsigned int *moved)
 {
     wifi_radio_operationParam_t *radio_params;
     wifi_vap_info_t *vap_info;
-    unsigned int i, j;
-    bool changed = false;
+    unsigned int i, j, num_moved = 0;
 
     for (i = 0; i < getNumberRadios(); i++) {
         radio_params = (wifi_radio_operationParam_t *)get_wifidb_radio_map(i);
@@ -2289,10 +2290,37 @@ static bool webconfig_repurposed_vap_security_migrate(webconfig_subdoc_decoded_d
             vap_info->u.bss_info.security.mfp = wifi_mfp_cfg_optional;
             vap_info->u.bss_info.security.u.key.type = wifi_security_key_type_psk_sae;
             apply_wpa3_transition_encr_policy(&vap_info->u.bss_info.security);
-            changed = true;
+            moved[num_moved++] = vap_info->vap_index;
         }
     }
-    return changed;
+    return num_moved;
+}
+
+/* Send the sync notification of each private VAP moved to WPA3-Personal-Transition, as
+ * process_rsn_override_rfc() does: the private subdoc that XPC holds would keep WPA2, and its next
+ * push would move the VAPs back. */
+static void notify_repurposed_vap_security_migrate(wifi_ctrl_t *ctrl, const unsigned int *moved,
+    unsigned int num_moved)
+{
+    char old_mode[32], new_mode[32]; // the size convert_sec_mode_enable_int_str() writes
+    unsigned int i;
+
+    if ((convert_sec_mode_enable_int_str(wifi_security_mode_wpa2_personal, old_mode) !=
+            RETURN_OK) ||
+        (convert_sec_mode_enable_int_str(wifi_security_mode_wpa3_transition, new_mode) !=
+            RETURN_OK)) {
+        wifi_util_repurposed_error(WIFI_CTRL, "security modes not converted, no sync "
+            "notification\n");
+        return;
+    }
+    for (i = 0; i < num_moved; i++) {
+        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%u sync notification %s -> %s\n",
+            moved[i], old_mode, new_mode);
+        if (notify_wifi_sec_mode_enabled(ctrl, moved[i], old_mode, new_mode) != RETURN_OK) {
+            wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%u security mode sync notification "
+                "not sent\n", moved[i]);
+        }
+    }
 }
 
 int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data)
@@ -2302,6 +2330,7 @@ int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
     char *vap_name = NULL;
     char *vap_names[MAX_VAP] = { NULL };
     bool repurposed_vap_enabling;
+    unsigned int moved[MAX_VAP], num_moved = 0;
 
     wifi_mgr_t *mgr = get_wifimgr_obj();
 
@@ -2331,8 +2360,13 @@ int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
     }
 
     // once enabled, the WPA2 only clients are served by the repurposed vap
-    if (repurposed_vap_enabling && webconfig_repurposed_vap_security_migrate(data)) {
-        return webconfig_hal_vap_apply_by_name(ctrl, data, vap_names, num_vaps);
+    if (repurposed_vap_enabling &&
+        ((num_moved = webconfig_repurposed_vap_security_migrate(data, moved)) > 0)) {
+        if (webconfig_hal_vap_apply_by_name(ctrl, data, vap_names, num_vaps) != RETURN_OK) {
+            // no sync notification: the retry applies the received subdoc, its WPA2 modes
+            return RETURN_ERR;
+        }
+        notify_repurposed_vap_security_migrate(ctrl, moved, num_moved);
     }
     return RETURN_OK;
 }
