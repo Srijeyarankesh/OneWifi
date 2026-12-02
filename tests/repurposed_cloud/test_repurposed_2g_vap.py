@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test the Repurposed2GVap object of the cloud private blob and its private apply.
+"""Test the Repurposed2GVap object of the cloud private and repurposed2gvap blobs, and the private apply.
 
 Run from any directory: python3 tests/repurposed_cloud/test_repurposed_2g_vap.py
 
@@ -7,8 +7,12 @@ The production functions are extracted unchanged and compiled with the vendored 
 - decode_repurposed_vap_object() (wifi_decoder.c), shared by the cloud blob and the private subdoc,
 - ignore_inapplicable_repurposed_vap_enable() and private_home_exec_common_handler()
   (wifi_multidoc_webconfig.c), the cloud privatessid blob handler,
+- wifi_repurposed_vap_exec_handler() (wifi_multidoc_webconfig.c), the cloud repurposed2gvap blob
+  handler, with the blob agreed with the cloud ({"Version", "SubDocName", "Repurposed2GVap"}) and
+  the keys webcfg appends,
 - webconfig_hal_private_vap_apply() (wifi_ctrl_webconfig.c), the private subdoc apply.
-The private vap blob parsing, the subdoc encoding, the HAL and the queue are counted stubs.
+The private vap blob parsing, the subdoc encoding, the HAL and the queue are counted stubs. The
+repurposed2gvap subdoc's registration (sub_docs[]) and bus element are checked in the sources.
 """
 from pathlib import Path
 import re
@@ -29,11 +33,12 @@ def extract(path, name):
 def header_definitions():
     header = (ROOT / 'include/wifi_webconfig.h').read_text()
     define = re.search(r'^#define WIFI_REPURPOSED_VAP_OBJECT .*$', header, re.M)
+    subdoc = re.search(r'^#define WIFI_REPURPOSED_VAP_SUBDOC .*$', header, re.M)
     enum = re.search(r'^typedef enum \{\n    webconfig_repurposed_vap_unchanged.*?\} webconfig_repurposed_vap_t;',
                      header, re.M | re.S)
-    if not define or not enum:
+    if not define or not subdoc or not enum:
         raise AssertionError('Repurposed2GVap definitions missing in include/wifi_webconfig.h')
-    return define.group() + '\n' + enum.group() + '\n'
+    return define.group() + '\n' + subdoc.group() + '\n' + enum.group() + '\n'
 
 
 PREAMBLE = r'''
@@ -89,6 +94,12 @@ static webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *
 { (void)prop; (void)radios; memset(vap, 0, sizeof(*vap)); derive_calls++; return (webconfig_error_t)derive_ret; }
 static int push_blob_data(webconfig_subdoc_data_t *data, webconfig_subdoc_type_t type)
 { (void)type; push_calls++; pushed_request = data->u.decoded.repurposed_vap; return push_ret; }
+
+/* repurposed2gvap handler stubs */
+static int target_index = 8, queue_ret, queue_calls;
+static bool queued_enable;
+static int getRepurposeTargetVapIndex(void) { return target_index; }
+static int queue_repurposed_vap_request(bool enable) { queue_calls++; queued_enable = enable; return queue_ret; }
 
 /* private apply stubs */
 static wifi_mgr_t mgr;
@@ -259,16 +270,93 @@ int main(void)
     assert(webconfig_hal_private_vap_apply(&ctrl, &data) == RETURN_OK && apply_by_name_calls == 1);
     assert(notified_moves == 2);
 
+    /* the repurposed2gvap blob, as agreed with the cloud, with the keys webcfg appends: the object
+     * and a boolean Enabled are required, Version and SubDocName are ignored */
+    {
+        static const struct { const char *obj; int error; bool enable; } cases[] = {
+            { "\"Repurposed2GVap\":{\"Enabled\":true}", 0, true },
+            { "\"Repurposed2GVap\":{\"Enabled\":false}", 0, false },
+            { "\"Repurposed2GVap\":{}", VALIDATION_FALIED, false },
+            { "\"Repurposed2GVap\":{\"Enabled\":\"true\"}", VALIDATION_FALIED, false },
+            { "\"Repurposed2GVap\":{\"Enabled\":1}", VALIDATION_FALIED, false },
+            { "\"Repurposed2GVap\":{\"Enabled\":null}", VALIDATION_FALIED, false },
+            { "\"Repurposed2GVap\":true", VALIDATION_FALIED, false },
+            { "\"Other\":{\"Enabled\":true}", VALIDATION_FALIED, false },
+        };
+        char sub[512];
+        pErr ret;
+#define SUBDOC(obj) snprintf(sub, sizeof(sub), "{\"Version\":\"1.0\",\"SubDocName\":\"repurposed2gvap\",%s," \
+    "\"subdoc_name\":\"repurposed2gvap\",\"version\":1234567890,\"transaction_id\":4595}", obj)
+
+        assert(strcmp(WIFI_REPURPOSED_VAP_SUBDOC, "repurposed2gvap") == 0);
+        for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+            int queues = queue_calls;
+            SUBDOC(cases[i].obj);
+            ret = wifi_repurposed_vap_exec_handler(sub);
+            assert(ret != NULL && ret->ErrorCode == cases[i].error);
+            if (cases[i].error == 0) {
+                assert(queue_calls == queues + 1 && queued_enable == cases[i].enable);
+            } else {
+                assert(queue_calls == queues && strcmp(ret->ErrorMsg, "Invalid Repurposed2GVap") == 0);
+            }
+            free(ret);
+        }
+        /* no vap to repurpose: rejected, whatever the value */
+        target_index = -1;
+        SUBDOC(cases[1].obj);
+        ret = wifi_repurposed_vap_exec_handler(sub);
+        assert(ret != NULL && ret->ErrorCode == VALIDATION_FALIED && strstr(ret->ErrorMsg, "no vap to repurpose"));
+        free(ret);
+        target_index = 8;
+        /* an enable whose repurposed vap cannot be derived is rejected; a disable is not derived */
+        derive_ret = webconfig_error_decode;
+        derive_calls = 0;
+        SUBDOC(cases[0].obj);
+        ret = wifi_repurposed_vap_exec_handler(sub);
+        assert(ret != NULL && ret->ErrorCode == VALIDATION_FALIED && derive_calls == 1);
+        assert(strstr(ret->ErrorMsg, "enable not applicable") != NULL);
+        free(ret);
+        SUBDOC(cases[1].obj);
+        ret = wifi_repurposed_vap_exec_handler(sub);
+        assert(ret != NULL && ret->ErrorCode == 0 && derive_calls == 1 && !queued_enable);
+        free(ret);
+        derive_ret = webconfig_error_none;
+        /* a queue failure */
+        queue_ret = RETURN_ERR;
+        SUBDOC(cases[0].obj);
+        ret = wifi_repurposed_vap_exec_handler(sub);
+        assert(ret != NULL && ret->ErrorCode == WIFI_HAL_FAILURE);
+        free(ret);
+        queue_ret = RETURN_OK;
+        assert(wifi_repurposed_vap_exec_handler(NULL) == NULL);
+    }
+
     printf("Repurposed2GVap tests passed\n");
     return 0;
 }
 '''
 
 
+def check_registration():
+    """The repurposed2gvap subdoc is registered with the webconfig framework, and webcfg can set
+    its blob on the bus element (a string, as the other SubdocData elements)."""
+    multidoc = (ROOT / 'source/core/wifi_multidoc_webconfig.c').read_text()
+    rbus = (ROOT / 'source/core/wifi_ctrl_rbus_handlers.c').read_text()
+    if not re.search(r'sub_docs\[\] = \{[^}]*\bWIFI_REPURPOSED_VAP_SUBDOC\b', multidoc):
+        raise AssertionError('repurposed2gvap not in sub_docs[]')
+    if not re.search(r'\{ WIFI_WEBCONFIG_REPURPOSED_VAP, bus_element_type_method,\s*'
+                     r'\{ NULL, set_repurposed_vap_subdoc,[^}]*\}[^{]*\{ bus_data_type_string,', rbus):
+        raise AssertionError('Device.WiFi.Repurposed2GVap.SubdocData bus element missing')
+    if not re.search(r'executeBlobRequest = wifi_repurposed_vap_exec_handler;', multidoc):
+        raise AssertionError('repurposed2gvap blob not handed to its exec handler')
+
+
 def run():
+    check_registration()
     bodies = [extract('source/webconfig/wifi_decoder.c', 'decode_repurposed_vap_object'),
               extract('source/core/wifi_multidoc_webconfig.c', 'ignore_inapplicable_repurposed_vap_enable'),
               extract('source/core/wifi_multidoc_webconfig.c', 'private_home_exec_common_handler'),
+              extract('source/core/wifi_multidoc_webconfig.c', 'wifi_repurposed_vap_exec_handler'),
               extract('source/core/wifi_ctrl_webconfig.c', 'webconfig_hal_private_vap_apply')]
     source = PREAMBLE + header_definitions() + TYPES + '\n'.join(bodies) + MAIN
     with tempfile.TemporaryDirectory(prefix='.repurposed-2g-vap-test-', dir=ROOT) as td:

@@ -4775,14 +4775,7 @@ bus_error_t set_repurposed_vap_enable(char *name, raw_data_t *p_data, bus_user_d
 
     wifi_util_repurposed_info(WIFI_CTRL, "%s set to %d, target vap_index:%d\n", name,
         p_data->raw_data.b, getRepurposeTargetVapIndex());
-    // the private subdoc carries the request, enabled with the repurposed vap configuration
-    webconfig_init_subdoc_data(data);
-    data->u.decoded.repurposed_vap = p_data->raw_data.b ? webconfig_repurposed_vap_enable :
-                                                          webconfig_repurposed_vap_disable;
-    if (webconfig_encode(&ctrl->webconfig, data, webconfig_subdoc_type_private) !=
-        webconfig_error_none) {
-        wifi_util_repurposed_error(WIFI_CTRL, "Error in encoding private subdoc\n");
-        webconfig_data_free(data);
+    if (encode_repurposed_vap_request(ctrl, p_data->raw_data.b, data) != RETURN_OK) {
         free(data);
         return bus_error_general;
     }
@@ -4793,6 +4786,66 @@ bus_error_t set_repurposed_vap_enable(char *name, raw_data_t *p_data, bus_user_d
         p_data->raw_data.b ? "enable" : "disable");
     webconfig_data_free(data);
     free(data);
+
+    return bus_error_success;
+}
+
+/* The private subdoc carries a repurposed vap request: encoded into data from the current
+ * configuration, an enable with the repurposed vap configuration derived from it. On success the
+ * caller frees the encoded data (webconfig_data_free()). */
+int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data)
+{
+    webconfig_init_subdoc_data(data);
+    data->u.decoded.repurposed_vap = enable ? webconfig_repurposed_vap_enable :
+                                              webconfig_repurposed_vap_disable;
+    if (webconfig_encode(&ctrl->webconfig, data, webconfig_subdoc_type_private) !=
+        webconfig_error_none) {
+        wifi_util_repurposed_error(WIFI_CTRL, "Error in encoding private subdoc\n");
+        webconfig_data_free(data);
+        return RETURN_ERR;
+    }
+    return RETURN_OK;
+}
+
+/* A request of the repurposed2gvap subdoc. Its private subdoc is encoded by the control thread
+ * when it takes the request (handle_webconfig_event()), from the private vaps applied by then: a
+ * private subdoc queued before it, as the privatessid subdoc of the same webcfg sync, is applied
+ * first and is not undone by an older copy of the private vaps. */
+int queue_repurposed_vap_request(bool enable)
+{
+    if (push_event_to_ctrl_queue(&enable, sizeof(enable), wifi_event_type_webconfig,
+            wifi_event_webconfig_repurposed_vap_request, NULL) != RETURN_OK) {
+        wifi_util_repurposed_error(WIFI_CTRL, "%s request not queued\n",
+            enable ? "enable" : "disable");
+        return RETURN_ERR;
+    }
+    wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc queued\n",
+        enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+    return RETURN_OK;
+}
+
+extern void webconf_process_repurposed_vap(const char *enb);
+/* The repurposed2gvap blob that webcfg sets: base64 of its msgpack */
+bus_error_t set_repurposed_vap_subdoc(char *name, raw_data_t *p_data, bus_user_data_t *user_data)
+{
+    (void)name;
+    (void)user_data;
+    char *pTmp = NULL;
+
+    if (p_data == NULL) {
+        wifi_util_repurposed_error(WIFI_CTRL, "%s set without data\n",
+            WIFI_WEBCONFIG_REPURPOSED_VAP);
+        return bus_error_invalid_input;
+    }
+    pTmp = (char *)p_data->raw_data.bytes;
+    if ((p_data->data_type != bus_data_type_string) || (pTmp == NULL)) {
+        wifi_util_repurposed_error(WIFI_CTRL, "wrong bus data_type:%x\n", p_data->data_type);
+        return bus_error_invalid_input;
+    }
+
+    wifi_util_repurposed_info(WIFI_CTRL, "%s set, %u bytes\n", WIFI_WEBCONFIG_REPURPOSED_VAP,
+        p_data->raw_data_len);
+    webconf_process_repurposed_vap(pTmp);
 
     return bus_error_success;
 }
@@ -5092,6 +5145,9 @@ void bus_register_handlers(wifi_ctrl_t *ctrl)
                                 { WIFI_REPURPOSED_VAP_STATUS, bus_element_type_event,
                                     { get_repurposed_vap_param, NULL, NULL, NULL, eventSubHandler, NULL }, slow_speed, ZERO_TABLE,
                                     { bus_data_type_boolean, false, 0, 0, 0, NULL } },
+                                { WIFI_WEBCONFIG_REPURPOSED_VAP, bus_element_type_method,
+                                    { NULL, set_repurposed_vap_subdoc, NULL, NULL, NULL, NULL }, slow_speed, ZERO_TABLE,
+                                    { bus_data_type_string, true, 0, 0, 0, NULL } },
     };
 
     rc = get_bus_descriptor()->bus_open_fn(&ctrl->handle, component_name);

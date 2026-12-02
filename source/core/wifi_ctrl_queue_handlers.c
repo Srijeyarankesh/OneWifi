@@ -4769,6 +4769,9 @@ int free_webconfig_msg_payload(wifi_event_subtype_t sub_type, webconfig_subdoc_d
     return RETURN_OK;
 }
 
+static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *raw,
+    unsigned int len);
+
 void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len,
     wifi_event_subtype_t subtype)
 {
@@ -4932,6 +4935,10 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
         process_acs_keep_out_channels_event(raw);
         break;
 
+    case wifi_event_webconfig_repurposed_vap_request:
+        handle_repurposed_vap_request_event(ctrl, raw, len);
+        break;
+
     default:
         wifi_util_error_print(WIFI_CTRL,
             "[%s]:WIFI webconfig handler not supported this event %s\r\n", __FUNCTION__,
@@ -4941,6 +4948,42 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
 
     free(data);
     data = NULL;
+}
+
+/* A request of the repurposed2gvap subdoc (queue_repurposed_vap_request()). Its private subdoc
+ * is encoded here, from the private vaps as applied by now, and applied as the WebPA request's
+ * private subdoc is: the events queued before it are applied, so a privatessid of the same
+ * webcfg sync is not undone. */
+static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *raw,
+    unsigned int len)
+{
+    webconfig_subdoc_data_t *data;
+    bool enable;
+
+    if ((raw == NULL) || (len != sizeof(enable))) {
+        wifi_util_repurposed_error(WIFI_CTRL, "invalid request event, len:%u\n", len);
+        return;
+    }
+    memcpy(&enable, raw, sizeof(enable));
+
+    data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
+    if (data == NULL) {
+        wifi_util_repurposed_error(WIFI_CTRL, "malloc failed, %s request dropped\n",
+            enable ? "enable" : "disable");
+        return;
+    }
+    if (encode_repurposed_vap_request(ctrl, enable, data) == RETURN_OK) {
+        wifi_util_repurposed_info(WIFI_CTRL,
+            "%s request of the %s subdoc: private subdoc encoded from the applied private vaps\n",
+            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+        handle_webconfig_event(ctrl, data->u.encoded.raw, strlen(data->u.encoded.raw),
+            wifi_event_webconfig_set_data);
+        webconfig_data_free(data);
+    } else {
+        wifi_util_repurposed_error(WIFI_CTRL, "%s request of the %s subdoc not applied\n",
+            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+    }
+    free(data);
 }
 
 void handle_wifiapi_event(void *data, unsigned int len, wifi_event_subtype_t subtype)

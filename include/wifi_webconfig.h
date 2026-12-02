@@ -42,6 +42,7 @@ extern "C" {
 #define WIFI_WEBCONFIG_GET_NULL_SUBDOC  "Device.WiFi.Null"
 #define WIFI_WEBCONFIG_IGNITEWIFI "Device.WiFi.Ignite.SubdocData"
 #define WIFI_WEBCONFIG_IGNITE_LQ_THRESHOLD "Device.WiFi.Ignite.LinkQualityThreshold"
+#define WIFI_WEBCONFIG_REPURPOSED_VAP "Device.WiFi.Repurposed2GVap.SubdocData"
 
 #define DEVICE_WIFI_SSID                "Device.WiFi.SSID.%d.SSID"
 #define DEVICE_WIFI_KEYPASSPHRASE       "Device.WiFi.AccessPoint.%d.Security.X_COMCAST-COM_KeyPassphrase"
@@ -210,9 +211,12 @@ typedef struct {
     void *stats;
 } collect_subscribed_stats_t;
 
-/* The repurposed private 2.4 GHz VAP object of the private subdoc and of the cloud private blob:
- * "Repurposed2GVap": { "Enabled": <boolean> } */
+/* The repurposed private 2.4 GHz VAP object of the private subdoc, of the cloud private blob and
+ * of the cloud repurposed2gvap blob: "Repurposed2GVap": { "Enabled": <boolean> } */
 #define WIFI_REPURPOSED_VAP_OBJECT "Repurposed2GVap"
+/* The WebConfig subdoc of the repurposed VAP (webcfg metadata: group 2, bit 5), set on
+ * WIFI_WEBCONFIG_REPURPOSED_VAP */
+#define WIFI_REPURPOSED_VAP_SUBDOC "repurposed2gvap"
 
 /* Repurposed private 2.4 GHz VAP request carried by the private subdoc.
  * Unchanged (the zero value) keeps the current setting. */

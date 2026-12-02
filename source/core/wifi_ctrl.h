@@ -388,6 +388,8 @@ int sync_repurposed_vap_bridge_members(bool repurposed);
 int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     const wifi_vap_info_t *vap_config);
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable);
+int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
+int queue_repurposed_vap_request(bool enable);
 int notify_wifi_sec_mode_enabled(wifi_ctrl_t *ctrl, int ap_index, char *old_mode, char *new_mode);
 int convert_sec_mode_enable_int_str(int sec_mode_enable, char *secModeStr);
 int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled);
