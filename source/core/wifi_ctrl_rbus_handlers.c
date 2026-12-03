@@ -4673,6 +4673,16 @@ bus_error_t set_force_vap_apply(char *name, raw_data_t *p_data, bus_user_data_t 
     }
 
     ret = sscanf(name, "Device.WiFi.AccessPoint.%d.ForceApply", &idx);
+    // the repurposed vap is configured from the private vaps only: the control thread creates it
+    // again (self-heal of a vap found down)
+    if ((ret == 1) && (idx > 0) && isVapRepurposed(idx - 1)) {
+        wifi_util_repurposed_info(WIFI_CTRL, "%s: repurposed vap created again\n", name);
+        if (push_event_to_ctrl_queue(&idx, sizeof(idx), wifi_event_type_webconfig,
+                wifi_event_webconfig_repurposed_vap_force_apply, NULL) != RETURN_OK) {
+            return bus_error_general;
+        }
+        return bus_error_success;
+    }
     if (ret == 1 && idx > 0 && idx <= num_of_radios * MAX_NUM_VAP_PER_RADIO) {
         data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
         if (data == NULL) {

@@ -25,6 +25,7 @@ check_count=0
 vap_2g_down=0
 vap_5g_down=0
 vap_6g_down=0
+vap_repurposed_2g_down=0
 pre_timestamp=0
 cur_timestamp=0
 radio_2g_instance=1
@@ -33,6 +34,9 @@ radio_6g_instance=3
 private_2g_instance=1
 private_5g_instance=2
 private_6g_instance=17
+# the repurposed private 2.4 GHz vap (Device.WiFi.Repurposed2GVap): a private vap while enabled
+repurposed_2g_instance=9
+repurposed_2g_ifname="wl0.5"
 lnf_2g_instance=7
 lnf_5g_instance=8
 lnf_6g_instance=20
@@ -82,6 +86,12 @@ vap_restart()
     echo_t "$1 is down. Self heal is executing" >> $LOG_FILE
     dmcli eRT setv Device.WiFi.AccessPoint.$2.ForceApply bool true > /dev/null
     echo_t "$1  self heal executed" >> $LOG_FILE
+}
+
+# The repurposed private 2.4 GHz vap holds its private role (the feature is enabled)
+repurposed_vap_enabled()
+{
+    [ "`dmcli eRT retv Device.WiFi.Repurposed2GVap.Status`" == "true" ]
 }
 
 print_wifi_2g_txprobe_cnt()
@@ -215,6 +225,10 @@ onewifi_conn_clients_count() {
     num_radios=`dmcli eRT retv Device.WiFi.RadioNumberOfEntries`
     if [ "$num_radios" -eq 3 ]; then
         radio_arr=( 1 2 17 )
+    fi
+    # the clients of the repurposed private 2.4 GHz vap are private clients too
+    if repurposed_vap_enabled; then
+        radio_arr=( "${radio_arr[@]}" $repurposed_2g_instance )
     fi
 
     for radio in "${radio_arr[@]}"; do
@@ -420,6 +434,32 @@ do
                             fi
                         else
                             vap_2g_down=0
+                        fi
+                    fi
+                    # the repurposed private 2.4 GHz vap, checked as the private one
+                    if [ "$MODEL_NUM" != "VTER11QEL" ] && repurposed_vap_enabled; then
+                        status_repurposed_2g=`dmcli eRT getv Device.WiFi.AccessPoint.$repurposed_2g_instance.Enable | grep "value:" | cut -f2- -d:| cut -f2- -d: | tr -d ' '`
+                        if [ "$status_repurposed_2g" == "true" ]; then
+                            ssid_repurposed_2g=`wl -i $repurposed_2g_ifname status | grep  -m 1 "BSSID:" | cut -d ":" -f2-7 | awk '{print $1}'`
+                            if [ "$ssid_repurposed_2g" == "00:00:00:00:00:00" ]; then
+                                if [ $vap_repurposed_2g_down == 1 ]; then
+                                    time_diff=`expr $cur_timestamp - $pre_timestamp`
+                                    echo_t "time_diff = $time_diff" >> $LOG_FILE
+                                    if [ $time_diff -ge 43200 ]; then
+                                        onewifi_restart_wifi
+                                        pre_timestamp="`date +"%s"` $1"
+                                        vap_repurposed_2g_down=0
+                                        continue
+                                    else
+                                        vap_restart "repurposed_2g" $repurposed_2g_instance
+                                    fi
+                                else
+                                    vap_restart "repurposed_2g" $repurposed_2g_instance
+                                    vap_repurposed_2g_down=1
+                                fi
+                            else
+                                vap_repurposed_2g_down=0
+                            fi
                         fi
                     fi
                 fi

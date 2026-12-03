@@ -412,6 +412,7 @@ int init_repurposed_vap_config(void);
 int sync_repurposed_vap_bridge_members(bool repurposed);
 int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     const wifi_vap_info_t *vap_config);
+int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl);
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable);
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec);

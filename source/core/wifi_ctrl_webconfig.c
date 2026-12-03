@@ -2373,9 +2373,10 @@ static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index
 
 /* Bring the repurposed VAP to the requested state. Enabled, it is the given configuration or,
  * without one, the configuration derived from the cached private VAPs. It is applied by the
- * private service and nothing of it is persisted. Disabled, it is the hotspot VAP again. */
-int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
-    const wifi_vap_info_t *vap_config)
+ * private service and nothing of it is persisted, unchanged only when forced. Disabled, it is the
+ * hotspot VAP again. */
+static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_info_t *vap_config,
+    bool force)
 {
     wifi_mgr_t *mgr = get_wifimgr_obj();
     int vap_index = getRepurposeTargetVapIndex();
@@ -2389,8 +2390,9 @@ int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
         return enable ? RETURN_ERR : RETURN_OK;
     }
     repurposed = isVapRepurposed(vap_index);
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d enable:%d repurposed:%d config:%s\n",
-        vap_index, enable, repurposed, (vap_config != NULL) ? "request" : "derived");
+    wifi_util_repurposed_info(WIFI_CTRL,
+        "vap_index:%d enable:%d repurposed:%d config:%s force:%d\n", vap_index, enable,
+        repurposed, (vap_config != NULL) ? "request" : "derived", force);
     if (enable == false) {
         return repurposed ? webconfig_hal_repurposed_vap_restore(ctrl, vap_index) : RETURN_OK;
     }
@@ -2415,7 +2417,7 @@ int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
         }
         return RETURN_ERR;
     }
-    if (repurposed &&
+    if (repurposed && !force &&
         (is_vap_param_config_changed(get_wifidb_vap_parameters(vap_index), &map->vap_array[0],
              &rdk_vap_info, &rdk_vap_info, false) == false)) {
         wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d unchanged, nothing to apply\n",
@@ -2454,6 +2456,12 @@ int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     return ret;
 }
 
+int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
+    const wifi_vap_info_t *vap_config)
+{
+    return repurposed_vap_apply(ctrl, enable, vap_config, false);
+}
+
 /* After the repurposed vap was applied, from a state where it held the role (applied) or not: the
  * hotspot bridge membership matches its role, and a role change publishes the views of the vap and
  * of its clients again. */
@@ -2473,6 +2481,28 @@ static void repurposed_vap_role_settle(wifi_ctrl_t *ctrl, int vap_index, bool ap
             ctrl_webconfig_state_vap_all_cfg_rsp_pending);
         ctrl->repurposed_vap_clients_resync = true;
     }
+}
+
+/* Device.WiFi.AccessPoint.<n>.ForceApply of the repurposed vap, as the self-heal sets it for a
+ * private vap found down: the vap is created again from the private vaps, also when unchanged. The
+ * hotspot path of a ForceApply cannot apply it, as it is configured from the private vaps only. If
+ * it cannot be created, it is the hotspot vap again and the security conversion stops. */
+int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
+{
+    int vap_index = getRepurposeTargetVapIndex();
+    int ret;
+
+    if ((vap_index < 0) || !isVapRepurposed(vap_index)) {
+        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d does not hold the role, force apply "
+            "ignored\n", vap_index);
+        return RETURN_OK;
+    }
+    ret = repurposed_vap_apply(ctrl, true, NULL, true);
+    if (repurposed_security_follow_role(ctrl) != RETURN_OK) {
+        ret = RETURN_ERR;
+    }
+    repurposed_vap_role_settle(ctrl, vap_index, true);
+    return ret;
 }
 
 /* The feature turned off: the private vaps get their configured security back, then the target is

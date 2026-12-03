@@ -4995,6 +4995,10 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
         handle_repurposed_vap_request_event(ctrl, raw, len);
         break;
 
+    case wifi_event_webconfig_repurposed_vap_force_apply:
+        webconfig_hal_repurposed_vap_force_apply(ctrl);
+        break;
+
     default:
         wifi_util_error_print(WIFI_CTRL,
             "[%s]:WIFI webconfig handler not supported this event %s\r\n", __FUNCTION__,
