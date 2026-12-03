@@ -929,6 +929,9 @@ void callback_Wifi_Security_Config(ovsdb_update_monitor_t *mon,
                 new_rec->eap_identity_req_retries,new_rec->eap_req_timeout,new_rec->eap_req_retries,new_rec->disable_pmksa_caching,
                 new_rec->max_auth_attempts,new_rec->blacklist_table_timeout,new_rec->identity_req_retry_interval,new_rec->server_retries,
                 new_rec->das_ip,new_rec->das_port,new_rec->wpa3_transition_disable,new_rec->security_mode_new,new_rec->encryption_method_new);
+        // wifidb keeps the configured security of a private vap that runs the conversion of the
+        // repurposed vap feature
+        repurposed_vap_security_cache_convert(i, l_security_cfg);
 
         pthread_mutex_unlock(&g_wifidb->data_cache_lock);
         vap_index = convert_vap_name_to_index(&g_wifidb->hal_cap.wifi_prop, new_rec->vap_name);

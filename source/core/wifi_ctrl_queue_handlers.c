@@ -5006,38 +5006,54 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
     data = NULL;
 }
 
-/* A request of the repurposed2gvap subdoc (queue_repurposed_vap_request()). Its private subdoc
+/* A request of the repurposed2gvap subdoc (apply_repurposed_vap_request()). Its private subdoc
  * is encoded here, from the private vaps as applied by now, and applied as the WebPA request's
  * private subdoc is: the events queued before it are applied, so a privatessid of the same
- * webcfg sync is not undone. */
+ * webcfg sync is not undone. Its result goes to the exec handler, which waits for it. */
 static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *raw,
     unsigned int len)
 {
     webconfig_subdoc_data_t *data;
-    bool enable;
+    repurposed_vap_request_t request;
+    uint32_t pending;
 
-    if ((raw == NULL) || (len != sizeof(enable))) {
+    if ((raw == NULL) || (len != sizeof(request))) {
         wifi_util_repurposed_error(WIFI_CTRL, "invalid request event, len:%u\n", len);
         return;
     }
-    memcpy(&enable, raw, sizeof(enable));
+    memcpy(&request, raw, sizeof(request));
 
     data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
     if (data == NULL) {
         wifi_util_repurposed_error(WIFI_CTRL, "malloc failed, %s request dropped\n",
-            enable ? "enable" : "disable");
+            request.enable ? "enable" : "disable");
+        repurposed_vap_request_done(request.id, false);
         return;
     }
-    if (encode_repurposed_vap_request(ctrl, enable, data) == RETURN_OK) {
+    if (encode_repurposed_vap_request(ctrl, request.enable, data) == RETURN_OK) {
         wifi_util_repurposed_info(WIFI_CTRL,
-            "%s request of the %s subdoc: private subdoc encoded from the applied private vaps\n",
-            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+            "%s request %u of the %s subdoc: private subdoc encoded from the applied private "
+            "vaps\n", request.enable ? "enable" : "disable", request.id,
+            WIFI_REPURPOSED_VAP_SUBDOC);
+        // webconfig_hal_private_vap_apply() reports its result, also when applied later
+        ctrl->repurposed_request_id = request.id;
+        ctrl->repurposed_request_enable = request.enable;
+        pending = queue_count(ctrl->vif_apply_pending_queue);
         handle_webconfig_event(ctrl, data->u.encoded.raw, strlen(data->u.encoded.raw),
             wifi_event_webconfig_set_data);
         webconfig_data_free(data);
+        // neither applied nor pending (an apply delayed by a channel switch): refused at once
+        if ((ctrl->repurposed_request_id == request.id) &&
+            (queue_count(ctrl->vif_apply_pending_queue) == pending)) {
+            wifi_util_repurposed_error(WIFI_CTRL, "%s request %u of the %s subdoc not applied\n",
+                request.enable ? "enable" : "disable", request.id, WIFI_REPURPOSED_VAP_SUBDOC);
+            repurposed_vap_request_done(request.id, false);
+            ctrl->repurposed_request_id = 0;
+        }
     } else {
         wifi_util_repurposed_error(WIFI_CTRL, "%s request of the %s subdoc not applied\n",
-            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+            request.enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+        repurposed_vap_request_done(request.id, false);
     }
     free(data);
 }

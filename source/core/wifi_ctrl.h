@@ -96,6 +96,10 @@ extern "C" {
 #define MAX_WIFI_SCHED_CSA_TIMEOUT     (8 * 1000)
 
 #define MAX_HOTSPOT_BLOB_SET_TIMEOUT             100
+/* the repurposed2gvap blob is acknowledged once applied: below its 90 s framework timeout */
+#ifndef MAX_REPURPOSED_VAP_BLOB_APPLY_TIMEOUT
+#define MAX_REPURPOSED_VAP_BLOB_APPLY_TIMEOUT    80
+#endif
 #define MAX_WEBCONFIG_HOTSPOT_BLOB_SET_TIMEOUT   120
 #define MAX_VAP_RE_CFG_APPLY_RETRY     2
 
@@ -242,6 +246,22 @@ typedef struct hotspot_cfg_sem_param {
     bool cfg_status;
 } hotspot_cfg_sem_param_t;
 
+/* The configured security mode settings of a private vap that the security conversion of the
+ * repurposed vap feature changes: what wifidb keeps while the conversion runs */
+typedef struct {
+    wifi_security_modes_t mode;
+    wifi_encryption_method_t encr;
+    wifi_mfp_cfg_t mfp;
+    wifi_security_key_type_t key_type;
+    BOOL wpa3_transition_disable;
+} repurposed_vap_security_mode_t;
+
+/* A request of the repurposed2gvap subdoc, as queued to the control thread */
+typedef struct {
+    bool enable;
+    unsigned int id;
+} repurposed_vap_request_t;
+
 typedef struct wifi_ctrl {
     bool                exit_ctrl;
     queue_t             *queue;
@@ -298,6 +318,11 @@ typedef struct wifi_ctrl {
     int                 multiap_timer_id;
     bool                repurposed_vap_status; /* Device.WiFi.Repurposed2GVap.Status announced */
     bool                repurposed_vap_clients_resync; /* role changed: clients after the DML */
+    /* the private vaps run the security conversion; written under the data cache lock */
+    bool                repurposed_security_converted;
+    repurposed_vap_security_mode_t repurposed_security_original[MAX_VAP];
+    unsigned int        repurposed_request_id; /* repurposed2gvap request being applied, 0 none */
+    bool                repurposed_request_enable;
 } wifi_ctrl_t;
 
 
@@ -389,9 +414,14 @@ int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     const wifi_vap_info_t *vap_config);
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable);
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
-int queue_repurposed_vap_request(bool enable);
-int notify_wifi_sec_mode_enabled(wifi_ctrl_t *ctrl, int ap_index, char *old_mode, char *new_mode);
-int convert_sec_mode_enable_int_str(int sec_mode_enable, char *secModeStr);
+int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec);
+bool repurposed_vap_request_done(unsigned int id, bool applied);
+bool repurposed_vap_security_resolve(unsigned int vap_index, wifi_vap_security_t *sec,
+    wifi_vap_security_t *original);
+void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_security_t *original,
+    const wifi_vap_security_t *applied);
+void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_security_t *sec);
+bool repurposed_vap_security_locked(unsigned int vap_index);
 int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled);
 int publish_repurposed_vap_status(wifi_ctrl_t *ctrl);
 BOOL isVapXhs(UINT apIndex);

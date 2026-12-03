@@ -88,9 +88,10 @@ static int configure_lnf_psk_radius_from_hotspot(wifi_vap_info_t *vap_info)
 int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_info_map_t *map,
     rdk_wifi_vap_info_t *rdk_vap_info)
 {
-    bool enabled, repurposed;
+    bool enabled, repurposed, converted;
     unsigned int i;
     wifi_vap_info_map_t *p_tgt_vap_map = NULL;
+    wifi_vap_security_t original;
     int ret;
     p_tgt_vap_map = (wifi_vap_info_map_t *) malloc( sizeof(wifi_vap_info_map_t) );
     if (p_tgt_vap_map == NULL) {
@@ -142,6 +143,11 @@ int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_in
             // the shared mac filter is staged in the HAL before the repurposed vap starts
             sync_repurposed_vap_acl(map->vap_array[i].vap_index, true);
         }
+
+        // while the security conversion of the repurposed vap feature runs, the vap runs the
+        // converted security and wifidb keeps the configured one
+        converted = repurposed_vap_security_resolve(map->vap_array[i].vap_index,
+            &p_tgt_vap_map->vap_array[0].u.bss_info.security, &original);
 
         ret = wifi_hal_createVAP(radio_index, p_tgt_vap_map);
         if (repurposed) {
@@ -196,7 +202,11 @@ int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_in
         get_wifidb_obj()->desc.update_wifi_interworking_cfg_fn(getVAPName(map->vap_array[i].vap_index),
                 &map->vap_array[i].u.bss_info.interworking);
         get_wifidb_obj()->desc.update_wifi_security_config_fn(getVAPName(map->vap_array[i].vap_index),
+                converted ? &original : &map->vap_array[i].u.bss_info.security);
+        if (converted) {
+            repurposed_vap_security_saved(map->vap_array[i].vap_index, &original,
                 &map->vap_array[i].u.bss_info.security);
+        }
 
     }
     free(p_tgt_vap_map);

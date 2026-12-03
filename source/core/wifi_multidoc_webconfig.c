@@ -23,6 +23,7 @@
 #include <msgpack.h>
 #endif
 
+#include <errno.h>
 #include "wifi_ctrl.h"
 #include "wifi_mgr.h"
 #include "bus.h"
@@ -1440,36 +1441,10 @@ static int push_blob_data(webconfig_subdoc_data_t *data, webconfig_subdoc_type_t
     return RETURN_OK;
 }
 
-/* An enable request of the Repurposed2GVap object that this device cannot apply (no secure
- * 2.4 GHz hotspot vap to repurpose, no private passphrase) is ignored: the private subdoc encoding
- * derives the repurposed vap and would otherwise fail the private vap configuration of the blob. */
-static void ignore_inapplicable_repurposed_vap_enable(webconfig_subdoc_decoded_data_t *decoded)
-{
-    wifi_vap_info_t *vap_info;
-
-    if (decoded->repurposed_vap != webconfig_repurposed_vap_enable) {
-        return;
-    }
-    vap_info = (wifi_vap_info_t *)malloc(sizeof(wifi_vap_info_t));
-    if (vap_info == NULL) {
-        wifi_util_repurposed_error(WIFI_CTRL, "malloc failed, %s enable not checked\n",
-            WIFI_REPURPOSED_VAP_OBJECT);
-        return;
-    }
-    if (derive_repurposed_vap_config(&decoded->hal_cap.wifi_prop, decoded->radios, vap_info) !=
-        webconfig_error_none) {
-        wifi_util_repurposed_error(WIFI_CTRL, "%s enable not applicable on this device, ignored\n",
-            WIFI_REPURPOSED_VAP_OBJECT);
-        decoded->repurposed_vap = webconfig_repurposed_vap_unchanged;
-    }
-    free(vap_info);
-}
-
 static pErr private_home_exec_common_handler(void *blob, const char *vap_prefix, webconfig_subdoc_type_t subdoc_type)
 {
     pErr execRetVal = NULL;
     webconfig_subdoc_data_t *data = NULL;
-    cJSON *root = NULL;
     if (blob == NULL) {
         wifi_util_error_print(WIFI_CTRL, "%s: Null blob\n", __func__);
         return NULL;
@@ -1497,23 +1472,6 @@ static pErr private_home_exec_common_handler(void *blob, const char *vap_prefix,
         goto done;
     }
 
-    // the Repurposed2GVap object of the private blob, absent the current setting is kept
-    if (subdoc_type == webconfig_subdoc_type_private) {
-        root = cJSON_Parse((char *)blob);
-        if ((root == NULL) ||
-            (decode_repurposed_vap_object(root, &data->u.decoded.repurposed_vap) !=
-                webconfig_error_none)) {
-            wifi_util_repurposed_error(WIFI_CTRL, "%s parse failure\n", WIFI_REPURPOSED_VAP_OBJECT);
-            execRetVal->ErrorCode = VALIDATION_FALIED;
-            strncpy(execRetVal->ErrorMsg, "Invalid " WIFI_REPURPOSED_VAP_OBJECT,
-                sizeof(execRetVal->ErrorMsg) - 1);
-            goto done;
-        }
-        wifi_util_repurposed_info(WIFI_CTRL, "cloud private blob, repurposed vap request:%d\n",
-            data->u.decoded.repurposed_vap);
-        ignore_inapplicable_repurposed_vap_enable(&data->u.decoded);
-    }
-
     if (push_blob_data(data, subdoc_type) != RETURN_OK) {
         execRetVal->ErrorCode = WIFI_HAL_FAILURE;
         strncpy(execRetVal->ErrorMsg, "push_blob_to_ctrl_queue failed", sizeof(execRetVal->ErrorMsg)-1);
@@ -1523,9 +1481,6 @@ static pErr private_home_exec_common_handler(void *blob, const char *vap_prefix,
     }
 
 done:
-    if (root) {
-        cJSON_Delete(root);
-    }
     if (data) {
         free(data);
     }
@@ -1604,13 +1559,13 @@ pErr wifi_home_vap_exec_handler(void *blob)
 
 }
 
-/* The repurposed2gvap blob: {"Repurposed2GVap": {"Enabled": <boolean>}}. Here the object and its
- * Enabled are required (in the private blob, absent keeps the setting); other keys, as the cloud's
- * Version and SubDocName and webcfg's subdoc_name, version and transaction_id, are ignored. A
- * request this device cannot take is rejected, so that the cloud does not keep a state the device
- * cannot have: no secure 2.4 GHz hotspot vap to repurpose, or an enable whose repurposed vap
- * configuration cannot be derived (no private passphrase). The request is then queued and applied
- * as the WebPA Enable is; Enable reads the new state once it is applied. */
+/* The repurposed2gvap blob: {"Repurposed2GVap": {"Enabled": <boolean>}}. The object and its
+ * Enabled are required; other keys, as the cloud's Version and SubDocName and webcfg's
+ * subdoc_name, version and transaction_id, are ignored. A request this device cannot take is
+ * rejected, so that the cloud does not keep a state the device cannot have: no secure 2.4 GHz
+ * hotspot vap to repurpose, or an enable whose repurposed vap configuration cannot be derived (no
+ * private passphrase). The request is then applied as the WebPA Enable is, and the blob is
+ * acknowledged once it is: a request that fails, undone, or is not applied in time is refused. */
 pErr wifi_repurposed_vap_exec_handler(void *blob)
 {
     pErr execRetVal = NULL;
@@ -1674,11 +1629,28 @@ pErr wifi_repurposed_vap_exec_handler(void *blob)
         }
     }
 
-    if (queue_repurposed_vap_request(request == webconfig_repurposed_vap_enable) != RETURN_OK) {
+    // nothing is kept while waiting for the apply
+    cJSON_Delete(root);
+    root = NULL;
+    free(vap_info);
+    vap_info = NULL;
+    free(data);
+    data = NULL;
+    switch (apply_repurposed_vap_request(request == webconfig_repurposed_vap_enable,
+        MAX_REPURPOSED_VAP_BLOB_APPLY_TIMEOUT)) {
+    case RETURN_OK:
+        break;
+    case ETIMEDOUT:
         execRetVal->ErrorCode = WIFI_HAL_FAILURE;
-        strncpy(execRetVal->ErrorMsg, "push to ctrl queue failed",
+        strncpy(execRetVal->ErrorMsg, WIFI_REPURPOSED_VAP_OBJECT " not applied in time",
             sizeof(execRetVal->ErrorMsg) - 1);
-        goto done;
+        break;
+    default:
+        execRetVal->ErrorCode = WIFI_HAL_FAILURE;
+        strncpy(execRetVal->ErrorMsg, (request == webconfig_repurposed_vap_enable) ?
+            WIFI_REPURPOSED_VAP_OBJECT " enable failed" : WIFI_REPURPOSED_VAP_OBJECT
+            " disable failed", sizeof(execRetVal->ErrorMsg) - 1);
+        break;
     }
 
 done:
