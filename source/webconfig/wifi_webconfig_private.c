@@ -105,8 +105,9 @@ static void apply_repurposed_vap_test_ssid(wifi_vap_info_t *vap_info)
 /* The repurposed VAP has every setting of the private 2.4 GHz VAP (its whole BSS configuration,
  * bridge and, see sync_repurposed_vap_acl(), MAC filter), with these exceptions only:
  * - its identity stays the one of the target VAP (index, name, radio, BSSID),
- * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption and, when the
- *   private 2.4 GHz VAP is open, the passphrase of the private 5 GHz, else 6 GHz, VAP,
+ * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption (on XLE
+ *   WPA2-Personal) and, when the private 2.4 GHz VAP is open, the passphrase of the private
+ *   5 GHz, else 6 GHz, VAP,
  * - MLO and steering (BSS transition) are off,
  * - WPS is the one of the private 2.4 GHz VAP, run by hostapd in the sessions of the private VAPs;
  *   it is off when the passphrase comes from another VAP, and without FEATURE_SUPPORT_WPS,
@@ -183,6 +184,12 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
         snprintf(security->u.key.key, sizeof(security->u.key.key), "%s",
             key_source->u.bss_info.security.u.key.key);
     }
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+    // XLE: WPA2-Personal
+    security->encr = wifi_encryption_aes;
+    security->mode = wifi_security_mode_wpa2_personal;
+    security->u.key.type = wifi_security_key_type_psk;
+#else
     // the encryption of the WPA3 modes, independent of the private vap encryption which the
     // security migration of the private vaps changes
 #ifdef CONFIG_IEEE80211BE
@@ -192,6 +199,7 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
 #endif /* CONFIG_IEEE80211BE */
     security->mode = wifi_security_mode_wpa3_compatibility;
     security->u.key.type = wifi_security_key_type_psk_sae;
+#endif /* _WNXL11BWL_PRODUCT_REQ_ */
     security->mfp = wifi_mfp_cfg_disabled;
     security->wpa3_transition_disable = false;
 
