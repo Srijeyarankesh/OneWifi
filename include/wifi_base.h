@@ -684,6 +684,9 @@ typedef struct {
 
 #define WIFI_REPURPOSED_VAP_ENABLE "Device.WiFi.Repurposed2GVap.Enable"
 #define WIFI_REPURPOSED_VAP_STATUS "Device.WiFi.Repurposed2GVap.Status"
+/* The runtime role of the secure 2.4 GHz hotspot VAP repurposed as a private VAP, in
+ * wifi_vap_info_t.repurposed_vap_name. rdk-wifi-hal checks the same name (wifi_hal_priv.h). */
+#define WIFI_REPURPOSED_PRIVATE_2G_NAME "private_ssid_2g_compat"
 /* For tests only: when this file exists, its first line is the SSID of the repurposed VAP instead
  * of the private 2.4 GHz one (derive_repurposed_vap_config()). */
 #ifndef WIFI_REPURPOSED_VAP_TEST_SSID_FILE
