@@ -256,12 +256,6 @@ typedef struct {
     BOOL wpa3_transition_disable;
 } repurposed_vap_security_mode_t;
 
-/* A request of the repurposed2gvap subdoc, as queued to the control thread */
-typedef struct {
-    bool enable;
-    unsigned int id;
-} repurposed_vap_request_t;
-
 typedef struct wifi_ctrl {
     bool                exit_ctrl;
     queue_t             *queue;
@@ -321,7 +315,7 @@ typedef struct wifi_ctrl {
     /* the private vaps run the security conversion; written under the data cache lock */
     bool                repurposed_security_converted;
     repurposed_vap_security_mode_t repurposed_security_original[MAX_VAP];
-    unsigned int        repurposed_request_id; /* repurposed2gvap request being applied, 0 none */
+    bool                repurposed_request_pending; /* a repurposed2gvap request is being applied */
     bool                repurposed_request_enable;
 } wifi_ctrl_t;
 
@@ -416,7 +410,8 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl);
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable);
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec);
-bool repurposed_vap_request_done(unsigned int id, bool applied);
+bool repurposed_vap_request_waited(bool enable);
+void repurposed_vap_request_done(bool enable, bool applied);
 bool repurposed_vap_security_resolve(unsigned int vap_index, wifi_vap_security_t *sec,
     wifi_vap_security_t *original);
 void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_security_t *original,

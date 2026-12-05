@@ -108,7 +108,7 @@ typedef struct { struct { webconfig_subdoc_decoded_data_t decoded; } u; } webcon
 typedef struct { int ErrorCode; char ErrorMsg[128]; } Err, *pErr;
 typedef struct { bool repurposed_security_converted;
     repurposed_vap_security_mode_t repurposed_security_original[MAX_VAP];
-    unsigned int repurposed_request_id; bool repurposed_request_enable; } wifi_ctrl_t;
+    bool repurposed_request_pending; bool repurposed_request_enable; } wifi_ctrl_t;
 typedef struct { int unused; } wifi_hal_cap_t;
 typedef struct { wifi_hal_cap_t hal_cap; } wifi_mgr_t;
 typedef struct { bool repurposed_vap_enable; } wifi_rfc_dml_parameters_t;
@@ -144,7 +144,7 @@ static wifi_ctrl_t ctrl_obj;
 static wifi_rfc_dml_parameters_t rfc;
 static int apply_by_name_calls, apply_by_name_ret, request_apply_ret, request_apply_calls;
 static int converted_stops, report_calls, reported_applied;
-static bool report_waited;
+static bool report_carried;
 static wifi_mgr_t *get_wifimgr_obj(void) { return &mgr; }
 static wifi_ctrl_t *get_wifictrl_obj(void) { return &ctrl_obj; }
 static unsigned int getTotalNumberVAPs(void) { return 3; }
@@ -172,7 +172,7 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl, webconf
 static void repurposed_security_set_converted(wifi_ctrl_t *ctrl, bool converted)
 { ctrl->repurposed_security_converted = converted; converted_stops += !converted; }
 static bool repurposed_vap_request_report(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data, bool applied)
-{ (void)ctrl; (void)data; report_calls++; reported_applied = applied; return report_waited; }
+{ (void)ctrl; (void)data; report_calls++; reported_applied = applied; return report_carried; }
 '''
 
 MAIN = r'''
@@ -314,9 +314,9 @@ int main(void)
     assert(webconfig_hal_private_vap_apply(ctrl, &data) == RETURN_ERR && request_apply_calls == 0);
     assert(report_calls == 1 && reported_applied == 0);
     /* a request of the repurposed2gvap subdoc, refused to the cloud, is not queued again */
-    report_waited = true;
+    report_carried = true;
     assert(webconfig_hal_private_vap_apply(ctrl, &data) == RETURN_OK && request_apply_calls == 0);
-    report_waited = false;
+    report_carried = false;
     apply_by_name_ret = RETURN_OK;
     /* a failed enable request is undone and not queued again */
     request_apply_ret = RETURN_ERR;
@@ -330,10 +330,10 @@ int main(void)
     data.repurposed_vap = UNCHANGED;
     assert(webconfig_hal_private_vap_apply(ctrl, &data) == RETURN_ERR);
     /* a failed request of the repurposed2gvap subdoc is refused to the cloud, not queued again */
-    report_waited = true;
+    report_carried = true;
     data.repurposed_vap = DISABLE;
     assert(webconfig_hal_private_vap_apply(ctrl, &data) == RETURN_OK && reported_applied == 0);
-    report_waited = false;
+    report_carried = false;
     /* an applied request is reported as applied */
     request_apply_ret = RETURN_OK;
     data.repurposed_vap = ENABLE;

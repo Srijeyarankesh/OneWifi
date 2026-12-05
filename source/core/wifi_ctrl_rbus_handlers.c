@@ -4823,13 +4823,14 @@ int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subd
     return RETURN_OK;
 }
 
-/* The request of the repurposed2gvap subdoc that its exec handler waits for */
+/* The exec handler of the repurposed2gvap subdoc waits for the result of its request, as the one of
+ * the hotspot subdoc does (hotspot_cfg_sem_wait_duration()). One blob is handled at a time. */
 static struct {
     pthread_once_t once;
     pthread_mutex_t lock;
     pthread_cond_t cond;
-    unsigned int last_id;
-    unsigned int waiting_id; /* 0: none */
+    bool waiting;
+    bool enable;
     bool done;
     bool applied;
 } g_repurposed_request = { .once = PTHREAD_ONCE_INIT, .lock = PTHREAD_MUTEX_INITIALIZER };
@@ -4844,88 +4845,84 @@ static void repurposed_vap_request_init(void)
     pthread_condattr_destroy(&attr);
 }
 
-static void repurposed_vap_request_unlock(void *arg)
-{
-    (void)arg;
-    pthread_mutex_unlock(&g_repurposed_request.lock);
-}
-
 /* Apply a request of the repurposed2gvap subdoc for its exec handler and wait for the result, so
- * that the blob is acknowledged only once applied. The control thread encodes the private subdoc
- * of the request from the private vaps applied by then, so a private subdoc queued before it (the
- * privatessid subdoc of the same webcfg sync) is not undone by an older copy. Returns RETURN_OK
+ * that the blob is acknowledged only once applied. Only the request is queued: the control thread
+ * encodes its private subdoc from the private vaps applied by then, so that the privatessid subdoc
+ * of the same webcfg sync, queued before it, is not undone by an older copy. Returns RETURN_OK
  * once applied, RETURN_ERR when the request could not be queued or failed (and was undone), and
- * ETIMEDOUT when it was not applied within timeout_sec (it may still be applied later, and is then
- * announced as any change). */
+ * ETIMEDOUT when it was not applied within timeout_sec; the control thread then drops it. */
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec)
 {
-    repurposed_vap_request_t request;
     struct timespec ts;
     int ret;
 
     pthread_once(&g_repurposed_request.once, repurposed_vap_request_init);
     pthread_mutex_lock(&g_repurposed_request.lock);
-    if (++g_repurposed_request.last_id == 0) {
-        g_repurposed_request.last_id = 1;
-    }
-    request.enable = enable;
-    request.id = g_repurposed_request.last_id;
-    g_repurposed_request.waiting_id = request.id;
+    g_repurposed_request.waiting = true;
+    g_repurposed_request.enable = enable;
     g_repurposed_request.done = false;
     pthread_mutex_unlock(&g_repurposed_request.lock);
 
-    if (push_event_to_ctrl_queue(&request, sizeof(request), wifi_event_type_webconfig,
+    if (push_event_to_ctrl_queue(&enable, sizeof(enable), wifi_event_type_webconfig,
             wifi_event_webconfig_repurposed_vap_request, NULL) != RETURN_OK) {
         wifi_util_repurposed_error(WIFI_CTRL, "%s request not queued\n",
             enable ? "enable" : "disable");
         pthread_mutex_lock(&g_repurposed_request.lock);
-        g_repurposed_request.waiting_id = 0;
+        g_repurposed_request.waiting = false;
         pthread_mutex_unlock(&g_repurposed_request.lock);
         return RETURN_ERR;
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "%s request %u of the %s subdoc queued\n",
-        enable ? "enable" : "disable", request.id, WIFI_REPURPOSED_VAP_SUBDOC);
 
     clock_gettime(CLOCK_MONOTONIC, &ts);
     ts.tv_sec += timeout_sec;
     pthread_mutex_lock(&g_repurposed_request.lock);
-    pthread_cleanup_push(repurposed_vap_request_unlock, NULL);
     while (!g_repurposed_request.done) {
         if (pthread_cond_timedwait(&g_repurposed_request.cond, &g_repurposed_request.lock,
                 &ts) != 0) {
             break;
         }
     }
-    if (g_repurposed_request.done) {
-        ret = g_repurposed_request.applied ? RETURN_OK : RETURN_ERR;
-    } else {
+    if (!g_repurposed_request.done) {
         ret = ETIMEDOUT;
+    } else {
+        ret = g_repurposed_request.applied ? RETURN_OK : RETURN_ERR;
     }
-    // a later result is not waited for
-    g_repurposed_request.waiting_id = 0;
-    pthread_cleanup_pop(1);
-    wifi_util_repurposed_info(WIFI_CTRL, "%s request %u: %s\n", enable ? "enable" : "disable",
-        request.id, (ret == RETURN_OK) ? "applied" : (ret == ETIMEDOUT) ? "not applied in time" :
-        "failed");
+    g_repurposed_request.waiting = false;
+    pthread_mutex_unlock(&g_repurposed_request.lock);
+
+    wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc: %s\n",
+        enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC, (ret == RETURN_OK) ?
+        "applied" : (ret == ETIMEDOUT) ? "not applied in time" : "failed");
     return ret;
 }
 
-/* The control thread reports the result of request id of the repurposed2gvap subdoc. Returns true
- * when its exec handler is waiting for it. */
-bool repurposed_vap_request_done(unsigned int id, bool applied)
+/* The control thread checks that the exec handler still waits for the request before applying it:
+ * a request it no longer waits for was refused to the cloud as not applied in time. */
+bool repurposed_vap_request_waited(bool enable)
 {
     bool waited;
 
     pthread_once(&g_repurposed_request.once, repurposed_vap_request_init);
     pthread_mutex_lock(&g_repurposed_request.lock);
-    waited = (id != 0) && (id == g_repurposed_request.waiting_id) && !g_repurposed_request.done;
-    if (waited) {
+    waited = g_repurposed_request.waiting && !g_repurposed_request.done &&
+        (g_repurposed_request.enable == enable);
+    pthread_mutex_unlock(&g_repurposed_request.lock);
+    return waited;
+}
+
+/* The control thread reports the result of the request to the exec handler that waits for it, as
+ * hotspot_cfg_sem_signal() does for the hotspot subdoc */
+void repurposed_vap_request_done(bool enable, bool applied)
+{
+    pthread_once(&g_repurposed_request.once, repurposed_vap_request_init);
+    pthread_mutex_lock(&g_repurposed_request.lock);
+    if (g_repurposed_request.waiting && !g_repurposed_request.done &&
+        (g_repurposed_request.enable == enable)) {
         g_repurposed_request.done = true;
         g_repurposed_request.applied = applied;
         pthread_cond_signal(&g_repurposed_request.cond);
     }
     pthread_mutex_unlock(&g_repurposed_request.lock);
-    return waited;
 }
 
 extern void webconf_process_repurposed_vap(const char *enb);

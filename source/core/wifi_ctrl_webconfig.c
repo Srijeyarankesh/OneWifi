@@ -2610,25 +2610,23 @@ int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
 }
 
 /* Report the result of the repurposed2gvap request that data carries to the exec handler of its
- * subdoc, which waits for it to acknowledge the blob. Returns true when the exec handler waited
- * for it. */
+ * subdoc, which waits for it to acknowledge the blob. Returns true when data carries that request:
+ * acknowledged or refused to the cloud, it is never queued again. */
 static bool repurposed_vap_request_report(wifi_ctrl_t *ctrl,
     const webconfig_subdoc_decoded_data_t *data, bool applied)
 {
-    bool waited;
-
-    if ((ctrl->repurposed_request_id == 0) ||
+    if (!ctrl->repurposed_request_pending ||
         (data->repurposed_vap == webconfig_repurposed_vap_unchanged) ||
         (ctrl->repurposed_request_enable !=
             (data->repurposed_vap == webconfig_repurposed_vap_enable))) {
         return false;
     }
-    waited = repurposed_vap_request_done(ctrl->repurposed_request_id, applied);
-    wifi_util_repurposed_info(WIFI_CTRL, "%s request %u of the %s subdoc %s, waited for:%d\n",
-        ctrl->repurposed_request_enable ? "enable" : "disable", ctrl->repurposed_request_id,
-        WIFI_REPURPOSED_VAP_SUBDOC, applied ? "applied" : "failed", waited);
-    ctrl->repurposed_request_id = 0;
-    return waited;
+    ctrl->repurposed_request_pending = false;
+    wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc %s\n",
+        ctrl->repurposed_request_enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC,
+        applied ? "applied" : "failed");
+    repurposed_vap_request_done(ctrl->repurposed_request_enable, applied);
+    return true;
 }
 
 int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data)
