@@ -2031,6 +2031,11 @@ static int l2net_get_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, char *va
  * the record from the defaults of the running image at every boot, so that any image, an older
  * one after a firmware downgrade as well, finds the target in its hotspot bridge. Only a record
  * that lists nothing but the target is deleted, other members could not be restored. */
+/* The Wi-Fi members record of the hotspot l2net instance was deleted by the role since the start
+ * of OneWifi: an absent record is restored only then. At boot PSM has restored it from the image
+ * defaults, so an absent record there is the one of an image without it, left as it is. */
+static bool l2net_hotspot_members_released;
+
 static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname)
 {
     char name[64], value[256];
@@ -2055,13 +2060,15 @@ static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         wifi_util_repurposed_error(WIFI_CTRL, "failed to delete %s\n", name);
         return RETURN_ERR;
     }
+    l2net_hotspot_members_released = true;
     return RETURN_OK;
 }
 
 /* Once the target is a hotspot again, the Wi-Fi members record of its hotspot l2net instance
- * lists it, as the PSM defaults do. An absent or empty record is set (the role leaves it absent,
- * an earlier version of the role left it empty). A record that lists other interfaces only is an
- * operator setting and is left alone. changed tells whether the record was written. */
+ * lists it, as the PSM defaults do. A record the role deleted is set, and so is an empty one (an
+ * earlier version of the role left it empty). A record that lists other interfaces only is an
+ * operator setting and is left alone, so is a record absent without the role (an image whose
+ * defaults have none). changed tells whether the record was written. */
 static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname,
     bool *changed)
 {
@@ -2073,7 +2080,7 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         return RETURN_ERR;
     }
     l2net_members_check(value, ifname, &listed, &others);
-    if (listed || others) {
+    if (listed || others || (!present && !l2net_hotspot_members_released)) {
         return RETURN_OK;
     }
     snprintf(name, sizeof(name), L2NET_WIFI_MEMBERS, instance);
@@ -2084,6 +2091,7 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         return RETURN_ERR;
     }
     *changed = true;
+    l2net_hotspot_members_released = false;
     return RETURN_OK;
 }
 
@@ -2291,6 +2299,8 @@ int init_repurposed_vap_config(void)
 
     // the feature state at boot is announced by the Status getter, its changes by the event
     mgr->ctrl.repurposed_vap_status = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
+    // a start of OneWifi: no record released by the role yet
+    l2net_hotspot_members_released = false;
 
     if ((vap_index < 0) || (get_wifi_db_rfc_parameters()->repurposed_vap_enable == false)) {
         wifi_util_repurposed_info(WIFI_CTRL, "boot: target vap_index:%d rfc:%d, not repurposed\n",
@@ -2547,6 +2557,11 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     bool applied;
     int ret;
 
+    // the feature off and nothing of it left (request, role, conversion): as before the feature
+    if ((data->repurposed_vap == webconfig_repurposed_vap_unchanged) && !enable &&
+        !ctrl->repurposed_security_converted && ((vap_index < 0) || !isVapRepurposed(vap_index))) {
+        return RETURN_OK;
+    }
     if (data->repurposed_vap != webconfig_repurposed_vap_unchanged) {
         enable = (data->repurposed_vap == webconfig_repurposed_vap_enable);
     } else if (vap_index < 0) {
