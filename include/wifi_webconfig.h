@@ -254,6 +254,8 @@ typedef struct {
     nasta_query_t nasta_query;
     nasta_response_t *nasta_response;
     webconfig_repurposed_vap_t repurposed_vap;
+    // the repurposed vap runs WPA2-Personal (repurposed_vap_wpa2 of the RFC)
+    bool repurposed_vap_wpa2;
 } webconfig_subdoc_decoded_data_t;
 
 typedef char  * webconfig_subdoc_encoded_raw_t;
@@ -398,7 +400,7 @@ webconfig_error_t       translate_from_null_subdoc(webconfig_t *config, webconfi
 // private
 webconfig_error_t       init_private_subdoc(webconfig_subdoc_t *doc);
 webconfig_error_t       derive_repurposed_vap_config(wifi_platform_property_t *wifi_prop,
-                            rdk_wifi_radio_t *radios, wifi_vap_info_t *vap_info);
+                            rdk_wifi_radio_t *radios, bool wpa2, wifi_vap_info_t *vap_info);
 webconfig_error_t       encode_repurposed_vap_object(webconfig_repurposed_vap_t config,
                             const wifi_vap_info_t *vap_info, const rdk_wifi_vap_info_t *rdk_vap_info,
                             cJSON *json);

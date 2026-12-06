@@ -4999,6 +4999,18 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
         webconfig_hal_repurposed_vap_force_apply(ctrl);
         break;
 
+    case wifi_event_webconfig_repurposed_vap_security: {
+        bool wpa2;
+
+        if ((raw == NULL) || (len != sizeof(wpa2))) {
+            wifi_util_repurposed_error(WIFI_CTRL, "invalid security event, len:%u\n", len);
+            break;
+        }
+        memcpy(&wpa2, raw, sizeof(wpa2));
+        webconfig_hal_repurposed_vap_security_apply(ctrl, wpa2);
+        break;
+    }
+
     default:
         wifi_util_error_print(WIFI_CTRL,
             "[%s]:WIFI webconfig handler not supported this event %s\r\n", __FUNCTION__,

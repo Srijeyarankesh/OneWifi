@@ -407,6 +407,7 @@ int sync_repurposed_vap_bridge_members(bool repurposed);
 int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     const wifi_vap_info_t *vap_config);
 int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl);
+int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2);
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable);
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec);
@@ -418,6 +419,7 @@ void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_securi
     const wifi_vap_security_t *applied);
 void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_security_t *sec);
 bool repurposed_vap_security_locked(unsigned int vap_index);
+int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode);
 int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled);
 int publish_repurposed_vap_status(wifi_ctrl_t *ctrl);
 BOOL isVapXhs(UINT apIndex);

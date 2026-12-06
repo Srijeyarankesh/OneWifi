@@ -162,6 +162,7 @@ void webconfig_init_subdoc_data(webconfig_subdoc_data_t *data)
     memcpy((unsigned char *)&data->u.decoded.config, (unsigned char *)&mgr->global_config, sizeof(wifi_global_config_t));
     memcpy((unsigned char *)&data->u.decoded.hal_cap, (unsigned char *)&mgr->hal_cap, sizeof(wifi_hal_capability_t));
     data->u.decoded.num_radios = getNumberRadios();
+    data->u.decoded.repurposed_vap_wpa2 = get_wifi_db_rfc_parameters()->repurposed_vap_wpa2;
 }
 
 int update_vap_params_to_hal_and_db(wifi_vap_info_t *vap, bool enable_or_disable) {
@@ -972,11 +973,53 @@ void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_secu
 }
 
 /* While the feature is enabled, the security mode settings of the private vaps cannot be changed
- * through TR-181: the cloud manages them, and a disable restores the configured ones. */
+ * through TR-181: the cloud manages them, and a disable restores the configured ones. Those of the
+ * vap holding the repurposed role follow its security mode (repurposed_vap_security_mode_set()). */
 bool repurposed_vap_security_locked(unsigned int vap_index)
 {
     return (getRepurposeTargetVapIndex() >= 0) &&
-        get_wifi_db_rfc_parameters()->repurposed_vap_enable && isVapPrivate(vap_index);
+        get_wifi_db_rfc_parameters()->repurposed_vap_enable &&
+        (isVapPrivate(vap_index) || isVapRepurposed(vap_index));
+}
+
+/* A TR-181 set of the security mode of the vap holding the repurposed role (AccessPoint 9) sets
+ * the security of the repurposed vap: WPA2-Personal, or WPA3-Personal-Compatibility, the default.
+ * On XLE it always runs WPA2-Personal. Any other mode is refused. The control thread applies it
+ * (webconfig_hal_repurposed_vap_security_apply()); the choice is kept over a reboot, a disable
+ * and a new enable, and a WiFi factory reset clears it. Called from the DML thread. */
+int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode)
+{
+    bool wpa2 = (mode == wifi_security_mode_wpa2_personal);
+
+    if (!isVapRepurposed(vap_index)) {
+        return RETURN_ERR;
+    }
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+    if (!wpa2) {
+        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d refused: the "
+            "repurposed vap runs WPA2-Personal\n", vap_index, mode);
+        return RETURN_ERR;
+    }
+    return RETURN_OK;
+#else
+    if (!wpa2 && (mode != wifi_security_mode_wpa3_compatibility)) {
+        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d refused: the "
+            "repurposed vap runs WPA2-Personal or WPA3-Personal-Compatibility\n", vap_index, mode);
+        return RETURN_ERR;
+    }
+    if (wpa2 == get_wifi_db_rfc_parameters()->repurposed_vap_wpa2) {
+        return RETURN_OK;
+    }
+    if (push_event_to_ctrl_queue(&wpa2, sizeof(wpa2), wifi_event_type_webconfig,
+            wifi_event_webconfig_repurposed_vap_security, NULL) != RETURN_OK) {
+        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d not queued\n",
+            vap_index, mode);
+        return RETURN_ERR;
+    }
+    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d security %s queued\n", vap_index,
+        wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+    return RETURN_OK;
+#endif /* _WNXL11BWL_PRODUCT_REQ_ */
 }
 
 int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data, char **vap_names, unsigned int size)
@@ -2310,7 +2353,8 @@ int init_repurposed_vap_config(void)
     }
 
     // the private vaps run as configured unless the vap takes the role, as at any reconciliation
-    if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config, &vap_info) !=
+    if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
+            get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &vap_info) !=
         webconfig_error_none) {
         wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d stays a hotspot\n", vap_index);
         sync_repurposed_vap_bridge_members(false);
@@ -2417,7 +2461,8 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     if (vap_config != NULL) {
         memcpy(&map->vap_array[0], vap_config, sizeof(wifi_vap_info_t));
     } else if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
-                   &map->vap_array[0]) != webconfig_error_none) {
+                   get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &map->vap_array[0]) !=
+        webconfig_error_none) {
         wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d cannot be derived from the private "
             "vaps\n", vap_index);
         free(map);
@@ -2513,6 +2558,32 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
     }
     repurposed_vap_role_settle(ctrl, vap_index, true);
     return ret;
+}
+
+/* The security mode of the repurposed vap set through TR-181 (repurposed_vap_security_mode_set()):
+ * the vap holding the role is created again with it, and the choice is persisted once applied; if
+ * that fails, the previous one is kept. Without the role, the choice is only kept, for the next
+ * enable. */
+int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2)
+{
+    wifi_rfc_dml_parameters_t *rfc_param = get_wifi_db_rfc_parameters();
+    int vap_index = getRepurposeTargetVapIndex();
+
+    if (rfc_param->repurposed_vap_wpa2 == wpa2) {
+        return RETURN_OK;
+    }
+    rfc_param->repurposed_vap_wpa2 = wpa2;
+    if ((vap_index >= 0) && isVapRepurposed(vap_index) &&
+        (webconfig_hal_repurposed_vap_force_apply(ctrl) != RETURN_OK)) {
+        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security %s not applied\n",
+            vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+        rfc_param->repurposed_vap_wpa2 = !wpa2;
+        return RETURN_ERR;
+    }
+    get_wifidb_obj()->desc.update_rfc_config_fn(0, rfc_param);
+    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d security %s persisted\n", vap_index,
+        wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+    return RETURN_OK;
 }
 
 /* The feature turned off: the private vaps get their configured security back, then the target is

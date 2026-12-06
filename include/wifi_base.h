@@ -680,6 +680,8 @@ typedef struct {
     bool xfi_tel_enable_rfc;
     bool multiap_rfc;
     bool repurposed_vap_enable;
+    /* the repurposed vap runs WPA2-Personal instead of WPA3-Personal-Compatibility */
+    bool repurposed_vap_wpa2;
 } wifi_rfc_dml_parameters_t;
 
 #define WIFI_REPURPOSED_VAP_ENABLE "Device.WiFi.Repurposed2GVap.Enable"

@@ -1,7 +1,7 @@
 {
   "name": "Wifi_Rdk_Database",
   "version": "1.00.057",
-  "cksum": "3005216141 61165",
+  "cksum": "2136265170 61326",
   "tables": {
     "Wifi_Device_Config": {
       "columns": {
@@ -1899,6 +1899,13 @@
           }
         },
         "repurposed_vap_enable": {
+          "type": {
+            "key": { "type": "boolean" },
+            "min": 0,
+            "max": 1
+          }
+        },
+        "repurposed_vap_wpa2": {
           "type": {
             "key": { "type": "boolean" },
             "min": 0,

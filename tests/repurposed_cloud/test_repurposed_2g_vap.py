@@ -103,7 +103,7 @@ typedef struct { int numRadios; } wifi_platform_property_t;
 typedef struct { wifi_platform_property_t wifi_prop; } wifi_hal_capability_t;
 typedef struct { int unused; } rdk_wifi_radio_t;
 typedef struct { wifi_hal_capability_t hal_cap; rdk_wifi_radio_t radios[MAX_NUM_RADIOS];
-    webconfig_repurposed_vap_t repurposed_vap; } webconfig_subdoc_decoded_data_t;
+    webconfig_repurposed_vap_t repurposed_vap; bool repurposed_vap_wpa2; } webconfig_subdoc_decoded_data_t;
 typedef struct { struct { webconfig_subdoc_decoded_data_t decoded; } u; } webconfig_subdoc_data_t;
 typedef struct { int ErrorCode; char ErrorMsg[128]; } Err, *pErr;
 typedef struct { bool repurposed_security_converted;
@@ -125,8 +125,8 @@ static int update_vap_info_with_blob_info(void *blob, void *amenities, webconfig
     const char *prefix, bool managed, pErr ret)
 { (void)blob; (void)amenities; (void)data; (void)prefix; (void)managed; (void)ret; blob_parse_calls++; return blob_parse_ret; }
 static webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *prop, rdk_wifi_radio_t *radios,
-    wifi_vap_info_t *vap)
-{ (void)prop; (void)radios; memset(vap, 0, sizeof(*vap)); derive_calls++; return (webconfig_error_t)derive_ret; }
+    bool wpa2, wifi_vap_info_t *vap)
+{ (void)prop; (void)radios; (void)wpa2; memset(vap, 0, sizeof(*vap)); derive_calls++; return (webconfig_error_t)derive_ret; }
 static int push_blob_data(webconfig_subdoc_data_t *data, webconfig_subdoc_type_t type)
 { (void)type; push_calls++; pushed_request = data->u.decoded.repurposed_vap; return push_ret; }
 

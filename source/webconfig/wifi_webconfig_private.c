@@ -105,16 +105,16 @@ static void apply_repurposed_vap_test_ssid(wifi_vap_info_t *vap_info)
 /* The repurposed VAP has every setting of the private 2.4 GHz VAP (its whole BSS configuration,
  * bridge and, see sync_repurposed_vap_acl(), MAC filter), with these exceptions only:
  * - its identity stays the one of the target VAP (index, name, radio, BSSID),
- * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption (on XLE
- *   WPA2-Personal) and, when the private 2.4 GHz VAP is open, the passphrase of the private
- *   5 GHz, else 6 GHz, VAP,
+ * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption, or
+ *   WPA2-Personal when wpa2 is set (always on XLE), and, when the private 2.4 GHz VAP is open,
+ *   the passphrase of the private 5 GHz, else 6 GHz, VAP,
  * - MLO and steering (BSS transition) are off,
  * - WPS is the one of the private 2.4 GHz VAP, run by hostapd in the sessions of the private VAPs;
  *   it is off when the passphrase comes from another VAP, and without FEATURE_SUPPORT_WPS,
  * - for tests only, the SSID of the test file (apply_repurposed_vap_test_ssid()).
  * Where OneWifi tells VAP types apart at runtime, isVapPrivateNetwork() includes it. */
 webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_prop,
-    rdk_wifi_radio_t *radios, wifi_vap_info_t *vap_info)
+    rdk_wifi_radio_t *radios, bool wpa2, wifi_vap_info_t *vap_info)
 {
     wifi_vap_info_t *target, *source, *key_source = NULL;
     wifi_vap_security_t *security;
@@ -186,20 +186,23 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
     }
 #if defined(_WNXL11BWL_PRODUCT_REQ_)
     // XLE: WPA2-Personal
-    security->encr = wifi_encryption_aes;
-    security->mode = wifi_security_mode_wpa2_personal;
-    security->u.key.type = wifi_security_key_type_psk;
-#else
-    // the encryption of the WPA3 modes, independent of the private vap encryption which the
-    // security migration of the private vaps changes
-#ifdef CONFIG_IEEE80211BE
-    security->encr = wifi_encryption_aes_gcmp256;
-#else
-    security->encr = wifi_encryption_aes;
-#endif /* CONFIG_IEEE80211BE */
-    security->mode = wifi_security_mode_wpa3_compatibility;
-    security->u.key.type = wifi_security_key_type_psk_sae;
+    wpa2 = true;
 #endif /* _WNXL11BWL_PRODUCT_REQ_ */
+    if (wpa2) {
+        security->encr = wifi_encryption_aes;
+        security->mode = wifi_security_mode_wpa2_personal;
+        security->u.key.type = wifi_security_key_type_psk;
+    } else {
+        // the encryption of the WPA3 modes, independent of the private vap encryption which the
+        // security migration of the private vaps changes
+#ifdef CONFIG_IEEE80211BE
+        security->encr = wifi_encryption_aes_gcmp256;
+#else
+        security->encr = wifi_encryption_aes;
+#endif /* CONFIG_IEEE80211BE */
+        security->mode = wifi_security_mode_wpa3_compatibility;
+        security->u.key.type = wifi_security_key_type_psk_sae;
+    }
     security->mfp = wifi_mfp_cfg_disabled;
     security->wpa3_transition_disable = false;
 
@@ -328,7 +331,7 @@ webconfig_error_t encode_private_subdoc(webconfig_t *config, webconfig_subdoc_da
     // encode repurposed vap request, enabled it is derived from the private vaps above
     if (params->repurposed_vap == webconfig_repurposed_vap_enable) {
         if (derive_repurposed_vap_config(&params->hal_cap.wifi_prop, params->radios,
-                &repurposed_vap) != webconfig_error_none) {
+                params->repurposed_vap_wpa2, &repurposed_vap) != webconfig_error_none) {
             wifi_util_repurposed_error(WIFI_WEBCONFIG, "Failed to derive repurposed vap\n");
             cJSON_Delete(json);
             return webconfig_error_encode;

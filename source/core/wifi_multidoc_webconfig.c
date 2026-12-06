@@ -1618,7 +1618,8 @@ pErr wifi_repurposed_vap_exec_handler(void *blob)
         }
         webconfig_init_subdoc_data(data);
         if (derive_repurposed_vap_config(&data->u.decoded.hal_cap.wifi_prop,
-                data->u.decoded.radios, vap_info) != webconfig_error_none) {
+                data->u.decoded.radios, data->u.decoded.repurposed_vap_wpa2, vap_info) !=
+            webconfig_error_none) {
             wifi_util_repurposed_error(WIFI_CTRL, "%s enable not applicable, rejected\n",
                 WIFI_REPURPOSED_VAP_SUBDOC);
             execRetVal->ErrorCode = VALIDATION_FALIED;
