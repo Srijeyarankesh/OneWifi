@@ -107,8 +107,9 @@ static void apply_repurposed_vap_test_ssid(wifi_vap_info_t *vap_info)
  * bridge and, see sync_repurposed_vap_acl(), MAC filter), with these exceptions only:
  * - its identity stays the one of the target VAP (index, name, radio, BSSID),
  * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption, or
- *   WPA2-Personal when wpa2 is set (always on XLE), and, when the private 2.4 GHz VAP is open,
- *   the passphrase of the private 5 GHz, else 6 GHz, VAP,
+ *   WPA2-Personal when wpa2 is set (always on XLE),
+ * - when the private 2.4 GHz VAP is open, the SSID and passphrase of the private 5 GHz, else
+ *   6 GHz, VAP (PRD 4.1.13),
  * - MLO and steering (BSS transition) are off,
  * - WPS is the one of the private 2.4 GHz VAP, run by hostapd in the sessions of the private VAPs;
  *   it is off when the passphrase comes from another VAP, and without FEATURE_SUPPORT_WPS,
@@ -140,7 +141,7 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
 
     key_source = source;
     if (source->u.bss_info.security.mode == wifi_security_mode_none) {
-        // open private 2.4 GHz vap: passphrase of the private 5 GHz, else 6 GHz, vap
+        // open private 2.4 GHz vap: SSID and passphrase of the private 5 GHz, else 6 GHz, vap
         key_source = NULL;
         for (pass = 0; (pass < 2) && (key_source == NULL); pass++) {
             for (i = 0; (i < wifi_prop->numRadios) && (key_source == NULL); i++) {
@@ -179,6 +180,10 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
     snprintf(vap_info->repurposed_vap_name, sizeof(vap_info->repurposed_vap_name), "%s",
         WIFI_REPURPOSED_PRIVATE_2G_NAME);
     memset(vap_info->repurposed_bridge_name, 0, sizeof(vap_info->repurposed_bridge_name));
+    if (key_source != source) {
+        snprintf(vap_info->u.bss_info.ssid, sizeof(vap_info->u.bss_info.ssid), "%s",
+            key_source->u.bss_info.ssid);
+    }
     apply_repurposed_vap_test_ssid(vap_info);
 
     security = &vap_info->u.bss_info.security;
