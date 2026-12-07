@@ -686,6 +686,8 @@ static void get_device_flag(char flag[], int size, char *list_name)
 {
     int ret = RETURN_ERR;
     char buf[MAX_BUF_SIZE] = {0};
+    int target;
+    unsigned int private_index;
 
     ret = get_device_config_list(buf, MAX_BUF_SIZE, list_name);
     wifi_util_dbg_print(WIFI_APPS, "\n %s line %d get_device_config_list for %s is %s\n",__func__, __LINE__,list_name, buf);
@@ -714,12 +716,21 @@ static void get_device_flag(char flag[], int size, char *list_name)
                 wifi_util_error_print(WIFI_APPS,
                     "%s:%d failed to set flag, vap index %d is more than size %d\n", __func__,
                     __LINE__, buf_int[i], size);
-                return;
+                break;
             }
         }
     } else {
         flag[0] = 1;
         flag[1] = 1;
+    }
+
+    // The repurposed VAP is a private VAP: it is listed when the private VAP of its radio is
+    target = getRepurposeTargetVapIndex();
+    if ((target >= 0) && (target < size) && isVapRepurposed(target)) {
+        private_index = getPrivateApFromRadioIndex(getRadioIndexFromAp(target));
+        if ((private_index < (unsigned int)size) && flag[private_index]) {
+            flag[target] = 1;
+        }
     }
 }
 
