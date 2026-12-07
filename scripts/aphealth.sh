@@ -44,6 +44,12 @@ else
     ssid1="wl0.1"
     ssid2="wl1.1"
 fi
+# the repurposed private 2.4 GHz vap (AccessPoint 9, wl0.5 where private 2.4 GHz is wl0.1) while
+# it holds the private role
+if [ "$ssid1" == "wl0.1" ] &&
+    [ "`dmcli eRT retv Device.WiFi.Repurposed2GVap.Status`" == "true" ]; then
+    ssid9="wl0.5"
+fi
 else # not OneWifi
 if [ "$BOX_TYPE" == "TCCBR" ] || [ "$BOX_TYPE" == "$XF3" ] || [ "$BOX_TYPE" == "HUB4" ] || [ "$MODEL_NUM" == "$CGM4" ]; then
     ssid1="wl0"
@@ -126,6 +132,33 @@ if [ -n "$ssid3" ]; then
 
     echo_t "WIFI_RX_17:$rx17_mb"
     echo_t "WIFI_RXDELTA_17:$rx17d_mb"
+fi
+
+if [ -n "$ssid9" ]; then
+    rx9_0=`cat "$logfolder/rx9_0"`
+
+    if [ "$rx9_0" == "" ] ; then
+        rx9_0=0;
+    fi
+
+    rx9=`ifconfig "$ssid9" | grep "RX bytes" | cut -d':' -f2 | cut -d' ' -f1`
+
+    if [ "$rx9" == "" ] ; then
+        rx9=0;
+    fi
+
+    echo "$rx9" > $logfolder/rx9_0;
+
+    rx9d=$(($rx9-$rx9_0))
+
+    rx9_mb=$(($rx9/$oneMB))
+    rx9d_mb=$(($rx9d/$oneMB))
+
+    echo_t "WIFI_RX_9:$rx9_mb"
+    echo_t "WIFI_RXDELTA_9:$rx9d_mb"
+else
+    # out of the role: the next delta starts again, without the hotspot traffic of meanwhile
+    rm -f "$logfolder/rx9_0"
 fi
 
 if [ -e "/sbin/iwconfig" ] ; then
