@@ -112,8 +112,8 @@ static void get_published_interface_map(const webconfig_subdoc_decoded_data_t *p
                 (map->vap_array[j].bridge_name[0] == '\0')) {
                 continue;
             }
-            wifi_util_repurposed_dbg(WIFI_WEBCONFIG, "%s published in bridge %s, not %s\n",
-                published_map->vap_name, map->vap_array[j].bridge_name,
+            wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s published in bridge %s, not %s\n",
+                __func__, __LINE__, published_map->vap_name, map->vap_array[j].bridge_name,
                 published_map->bridge_name);
             snprintf(published_map->bridge_name, sizeof(published_map->bridge_name), "%s",
                 map->vap_array[j].bridge_name);

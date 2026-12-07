@@ -594,8 +594,8 @@ int webconfig_analyze_pending_states(wifi_ctrl_t *ctrl)
             // associated before it
             if (ctrl->repurposed_vap_clients_resync) {
                 ctrl->repurposed_vap_clients_resync = false;
-                wifi_util_repurposed_info(WIFI_CTRL, "full client list after the DML subdoc of a "
-                    "role change\n");
+                wifi_util_dbg_print(WIFI_CTRL, "%s:%d: full client list after the DML subdoc of a "
+                    "role change\n", __func__, __LINE__);
                 ctrl->webconfig_state |=
                     ctrl_webconfig_state_associated_clients_full_cfg_rsp_pending;
                 webconfig_send_full_associate_status(ctrl);
@@ -996,15 +996,16 @@ int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes
     }
 #if defined(_WNXL11BWL_PRODUCT_REQ_)
     if (!wpa2) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d refused: the "
-            "repurposed vap runs WPA2-Personal\n", vap_index, mode);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security mode %d refused: the "
+            "repurposed vap runs WPA2-Personal\n", __func__, __LINE__, vap_index, mode);
         return RETURN_ERR;
     }
     return RETURN_OK;
 #else
     if (!wpa2 && (mode != wifi_security_mode_wpa3_compatibility)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d refused: the "
-            "repurposed vap runs WPA2-Personal or WPA3-Personal-Compatibility\n", vap_index, mode);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security mode %d refused: the "
+            "repurposed vap runs WPA2-Personal or WPA3-Personal-Compatibility\n", __func__,
+            __LINE__, vap_index, mode);
         return RETURN_ERR;
     }
     if (wpa2 == get_wifi_db_rfc_parameters()->repurposed_vap_wpa2) {
@@ -1012,12 +1013,12 @@ int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes
     }
     if (push_event_to_ctrl_queue(&wpa2, sizeof(wpa2), wifi_event_type_webconfig,
             wifi_event_webconfig_repurposed_vap_security, NULL) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security mode %d not queued\n",
-            vap_index, mode);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security mode %d not queued\n",
+            __func__, __LINE__, vap_index, mode);
         return RETURN_ERR;
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d security %s queued\n", vap_index,
-        wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s queued\n", __func__, __LINE__,
+        vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
     return RETURN_OK;
 #endif /* _WNXL11BWL_PRODUCT_REQ_ */
 }
@@ -1061,8 +1062,8 @@ int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
 
         // the repurposed vap is configured only from the private vaps
         if (isVapRepurposed(tgt_vap_index)) {
-            wifi_util_repurposed_info(WIFI_MGR, "%s is repurposed, configuration rejected\n",
-                vap_names[i]);
+            wifi_util_info_print(WIFI_MGR, "%s:%d: %s is repurposed, configuration rejected\n",
+                __func__, __LINE__, vap_names[i]);
             continue;
         }
 
@@ -1995,7 +1996,8 @@ static int l2net_set_wifi_member(wifi_ccsp_desc_t *ccsp, int instance, const cha
 
     snprintf(name, sizeof(name), L2NET_WIFI_MEMBERS, instance);
     if (ccsp->psm_get_value_fn(name, value, sizeof(value)) == NULL) {
-        wifi_util_repurposed_info(WIFI_CTRL, "%s not in PSM, left alone\n", name);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s not in PSM, left alone\n", __func__, __LINE__,
+            name);
         return RETURN_OK;
     }
     for (token = strtok_r(value, " ", &rest); token != NULL; token = strtok_r(NULL, " ", &rest)) {
@@ -2007,7 +2009,8 @@ static int l2net_set_wifi_member(wifi_ccsp_desc_t *ccsp, int instance, const cha
         }
         len += snprintf(list + len, sizeof(list) - len, "%s%s", (len != 0) ? " " : "", token);
         if (len >= sizeof(list)) {
-            wifi_util_repurposed_error(WIFI_CTRL, "%s is too long, left alone\n", name);
+            wifi_util_error_print(WIFI_CTRL, "%s:%d: %s is too long, left alone\n", __func__,
+                __LINE__, name);
             return RETURN_ERR;
         }
     }
@@ -2017,14 +2020,16 @@ static int l2net_set_wifi_member(wifi_ccsp_desc_t *ccsp, int instance, const cha
     if (member) {
         len += snprintf(list + len, sizeof(list) - len, "%s%s", (len != 0) ? " " : "", ifname);
         if (len >= sizeof(list)) {
-            wifi_util_repurposed_error(WIFI_CTRL, "%s is too long, left alone\n", name);
+            wifi_util_error_print(WIFI_CTRL, "%s:%d: %s is too long, left alone\n", __func__,
+                __LINE__, name);
             return RETURN_ERR;
         }
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "%s: %s %s -> '%s'\n", name, member ? "add" : "remove",
-        ifname, list);
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: %s: %s %s -> '%s'\n", __func__, __LINE__, name,
+        member ? "add" : "remove", ifname, list);
     if (ccsp->psm_set_value_fn(name, list) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "failed to set %s to '%s'\n", name, list);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to set %s to '%s'\n", __func__, __LINE__,
+            name, list);
         return RETURN_ERR;
     }
     return RETURN_OK;
@@ -2062,7 +2067,8 @@ static int l2net_get_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, char *va
     }
     snprintf(name, sizeof(name), L2NET_NAME, instance);
     if (ccsp->psm_get_value_fn(name, instance_name, sizeof(instance_name)) == NULL) {
-        wifi_util_repurposed_error(WIFI_CTRL, "PSM does not answer for l2net %d\n", instance);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: PSM does not answer for l2net %d\n", __func__,
+            __LINE__, instance);
         return RETURN_ERR;
     }
     value[0] = '\0';
@@ -2093,14 +2099,14 @@ static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
     l2net_members_check(value, ifname, &listed, &others);
     snprintf(name, sizeof(name), L2NET_WIFI_MEMBERS, instance);
     if (others) {
-        wifi_util_repurposed_error(WIFI_CTRL, "%s lists '%s', not only %s: not released\n", name,
-            value, ifname);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: %s lists '%s', not only %s: not released\n",
+            __func__, __LINE__, name, value, ifname);
         return RETURN_ERR;
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "%s '%s' deleted, PSM restores it at boot\n", name,
-        value);
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: %s '%s' deleted, PSM restores it at boot\n", __func__,
+        __LINE__, name, value);
     if (ccsp->psm_del_value_fn(name) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "failed to delete %s\n", name);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to delete %s\n", __func__, __LINE__, name);
         return RETURN_ERR;
     }
     l2net_hotspot_members_released = true;
@@ -2128,9 +2134,11 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
     }
     snprintf(name, sizeof(name), L2NET_WIFI_MEMBERS, instance);
     snprintf(value, sizeof(value), "%s", ifname);
-    wifi_util_repurposed_info(WIFI_CTRL, "%s restored to '%s'\n", name, value);
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: %s restored to '%s'\n", __func__, __LINE__, name,
+        value);
     if (ccsp->psm_set_value_fn(name, value) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "failed to set %s to '%s'\n", name, value);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to set %s to '%s'\n", __func__, __LINE__,
+            name, value);
         return RETURN_ERR;
     }
     *changed = true;
@@ -2177,8 +2185,9 @@ int sync_repurposed_vap_bridge_members(bool repurposed)
     hotspot_instance = l2net_instance(ccsp, target->bridge_name);
     private_instance = l2net_instance(ccsp, private_2g->bridge_name);
     if ((hotspot_instance < 0) || (private_instance < 0)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "no PSM l2net instance for %s (%d) or %s (%d)\n",
-            target->bridge_name, hotspot_instance, private_2g->bridge_name, private_instance);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: no PSM l2net instance for %s (%d) or %s (%d)\n",
+            __func__, __LINE__, target->bridge_name, hotspot_instance, private_2g->bridge_name,
+            private_instance);
         return RETURN_OK;
     }
     if (l2net_get_wifi_members(ccsp, private_instance, members, sizeof(members), &present) !=
@@ -2186,13 +2195,13 @@ int sync_repurposed_vap_bridge_members(bool repurposed)
         return RETURN_ERR;
     }
     if (!present) {
-        wifi_util_repurposed_info(WIFI_CTRL, "no Wi-Fi members record for l2net %d, left alone\n",
-            private_instance);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: no Wi-Fi members record for l2net %d, left alone\n",
+            __func__, __LINE__, private_instance);
         return RETURN_OK;
     }
 
-    wifi_util_repurposed_info(WIFI_CTRL, "%s %s: private l2net %d, hotspot l2net %d\n",
-        target->interface_name, repurposed ? "repurposed" : "hotspot", private_instance,
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s %s: private l2net %d, hotspot l2net %d\n", __func__,
+        __LINE__, target->interface_name, repurposed ? "repurposed" : "hotspot", private_instance,
         hotspot_instance);
     ret = l2net_set_wifi_member(ccsp, private_instance, target->interface_name, false);
     if (repurposed) {
@@ -2202,7 +2211,7 @@ int sync_repurposed_vap_bridge_members(bool repurposed)
     }
     if (changed) {
         snprintf(cmd, sizeof(cmd), "sysevent set multinet-syncMembers %d", hotspot_instance);
-        wifi_util_repurposed_info(WIFI_CTRL, "%s\n", cmd);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s\n", __func__, __LINE__, cmd);
         get_stubs_descriptor()->v_secure_system_fn(cmd);
     }
     return (ret == RETURN_OK) ? RETURN_OK : RETURN_ERR;
@@ -2230,9 +2239,9 @@ static void repurposed_security_start(wifi_ctrl_t *ctrl, bool convert_cache)
         if (convert_cache) {
             repurposed_security_convert(&vap_info->u.bss_info.security);
         }
-        wifi_util_repurposed_info(WIFI_CTRL, "%s configured security mode:%d, converted at "
-            "boot:%d\n", vap_info->vap_name, ctrl->repurposed_security_original[vap_index].mode,
-            convert_cache);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s configured security mode:%d, converted at "
+            "boot:%d\n", __func__, __LINE__, vap_info->vap_name,
+            ctrl->repurposed_security_original[vap_index].mode, convert_cache);
     }
     ctrl->repurposed_security_converted = true;
     pthread_mutex_unlock(&mgr->data_cache_lock);
@@ -2260,7 +2269,8 @@ static int repurposed_security_apply(wifi_ctrl_t *ctrl)
 
     data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
     if (data == NULL) {
-        wifi_util_repurposed_error(WIFI_CTRL, "malloc failed, private vaps not applied\n");
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: malloc failed, private vaps not applied\n",
+            __func__, __LINE__);
         return RETURN_ERR;
     }
     webconfig_init_subdoc_data(data);
@@ -2294,8 +2304,8 @@ static int repurposed_security_stop(wifi_ctrl_t *ctrl)
     if (repurposed_security_apply(ctrl) == RETURN_OK) {
         return RETURN_OK;
     }
-    wifi_util_repurposed_error(WIFI_CTRL, "configured security of the private vaps not applied, "
-        "security conversion kept\n");
+    wifi_util_error_print(WIFI_CTRL, "%s:%d: configured security of the private vaps not applied, "
+        "security conversion kept\n", __func__, __LINE__);
     repurposed_security_set_converted(ctrl, true);
     return RETURN_ERR;
 }
@@ -2314,18 +2324,18 @@ static int repurposed_security_follow_role(wifi_ctrl_t *ctrl)
         return RETURN_OK;
     }
     if (role == false) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d does not hold the role, security "
-            "conversion stopped\n", vap_index);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d does not hold the role, security "
+            "conversion stopped\n", __func__, __LINE__, vap_index);
         return repurposed_security_stop(ctrl);
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d holds the role, security conversion "
-        "started\n", vap_index);
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d holds the role, security conversion "
+        "started\n", __func__, __LINE__, vap_index);
     repurposed_security_start(ctrl, false);
     if (repurposed_security_apply(ctrl) == RETURN_OK) {
         return RETURN_OK;
     }
-    wifi_util_repurposed_error(WIFI_CTRL, "security conversion of the private vaps failed, "
-        "vap_index:%d gives the role back\n", vap_index);
+    wifi_util_error_print(WIFI_CTRL, "%s:%d: security conversion of the private vaps failed, "
+        "vap_index:%d gives the role back\n", __func__, __LINE__, vap_index);
     repurposed_security_stop(ctrl);
     webconfig_hal_repurposed_vap_apply(ctrl, false, NULL);
     return RETURN_ERR;
@@ -2346,8 +2356,8 @@ int init_repurposed_vap_config(void)
     l2net_hotspot_members_released = false;
 
     if ((vap_index < 0) || (get_wifi_db_rfc_parameters()->repurposed_vap_enable == false)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "boot: target vap_index:%d rfc:%d, not repurposed\n",
-            vap_index, get_wifi_db_rfc_parameters()->repurposed_vap_enable);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: boot: target vap_index:%d rfc:%d, not repurposed\n",
+            __func__, __LINE__, vap_index, get_wifi_db_rfc_parameters()->repurposed_vap_enable);
         sync_repurposed_vap_bridge_members(false);
         return RETURN_OK;
     }
@@ -2356,14 +2366,15 @@ int init_repurposed_vap_config(void)
     if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
             get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &vap_info) !=
         webconfig_error_none) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d stays a hotspot\n", vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d stays a hotspot\n", __func__,
+            __LINE__, vap_index);
         sync_repurposed_vap_bridge_members(false);
         return RETURN_ERR;
     }
 
     if (sync_repurposed_vap_bridge_members(true) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d bridge membership not released, stays "
-            "a hotspot\n", vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d bridge membership not released, "
+            "stays a hotspot\n", __func__, __LINE__, vap_index);
         sync_repurposed_vap_bridge_members(false);
         return RETURN_ERR;
     }
@@ -2376,8 +2387,8 @@ int init_repurposed_vap_config(void)
     // the vap holds the role: the private vaps run the security conversion
     repurposed_security_start(&mgr->ctrl, true);
 
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d repurposed into the private network\n",
-        vap_index);
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d repurposed into the private network\n",
+        __func__, __LINE__, vap_index);
     return RETURN_OK;
 }
 
@@ -2391,8 +2402,8 @@ static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index
     int ret;
 
     if ((svc == NULL) || (wifidb_reload_wifi_vap_config(getVAPName(vap_index)) != RETURN_OK)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d hotspot config not restored\n",
-            vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d hotspot config not restored\n",
+            __func__, __LINE__, vap_index);
         return RETURN_ERR;
     }
 
@@ -2408,17 +2419,18 @@ static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index
     bus_get_vap_init_parameter(WIFI_DEVICE_TUNNEL_STATUS, &tunnel_status);
     map->vap_array[0].u.bss_info.enabled = (tunnel_status == DEVICE_TUNNEL_UP) &&
         get_wifi_db_rfc_parameters()->hotspot_secure_2g_last_enabled;
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d restoring the hotspot: tunnel:%u "
-        "enabled:%d bridge:%s\n", vap_index, tunnel_status, map->vap_array[0].u.bss_info.enabled,
-        map->vap_array[0].bridge_name);
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d restoring the hotspot: tunnel:%u "
+        "enabled:%d bridge:%s\n", __func__, __LINE__, vap_index, tunnel_status,
+        map->vap_array[0].u.bss_info.enabled, map->vap_array[0].bridge_name);
 
     ret = svc->update_fn(svc, map->vap_array[0].radio_index, map, &rdk_vap_info);
     free(map);
     if (ret != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d hotspot not restored:%d\n",
-            vap_index, ret);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d hotspot not restored:%d\n", __func__,
+            __LINE__, vap_index, ret);
     } else {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d hotspot restored\n", vap_index);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d hotspot restored\n", __func__,
+            __LINE__, vap_index);
     }
     // the hotspot membership comes back once the vap left the private bridge
     sync_repurposed_vap_bridge_members(false);
@@ -2444,9 +2456,9 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
         return enable ? RETURN_ERR : RETURN_OK;
     }
     repurposed = isVapRepurposed(vap_index);
-    wifi_util_repurposed_info(WIFI_CTRL,
-        "vap_index:%d enable:%d repurposed:%d config:%s force:%d\n", vap_index, enable,
-        repurposed, (vap_config != NULL) ? "request" : "derived", force);
+    wifi_util_dbg_print(WIFI_CTRL,
+        "%s:%d: vap_index:%d enable:%d repurposed:%d config:%s force:%d\n", __func__, __LINE__,
+        vap_index, enable, repurposed, (vap_config != NULL) ? "request" : "derived", force);
     if (enable == false) {
         return repurposed ? webconfig_hal_repurposed_vap_restore(ctrl, vap_index) : RETURN_OK;
     }
@@ -2463,8 +2475,8 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     } else if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
                    get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &map->vap_array[0]) !=
         webconfig_error_none) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d cannot be derived from the private "
-            "vaps\n", vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d cannot be derived from the private "
+            "vaps\n", __func__, __LINE__, vap_index);
         free(map);
         // a repurposed vap cannot follow the private configuration anymore
         if (repurposed) {
@@ -2475,16 +2487,16 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     if (repurposed && !force &&
         (is_vap_param_config_changed(get_wifidb_vap_parameters(vap_index), &map->vap_array[0],
              &rdk_vap_info, &rdk_vap_info, false) == false)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d unchanged, nothing to apply\n",
-            vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d unchanged, nothing to apply\n",
+            __func__, __LINE__, vap_index);
         free(map);
         return RETURN_OK;
     }
 
     // no bridge manager may take the vap out of the private bridge once it holds the role
     if (sync_repurposed_vap_bridge_members(true) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d bridge membership not released\n",
-            vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d bridge membership not released\n",
+            __func__, __LINE__, vap_index);
         free(map);
         if (repurposed) {
             webconfig_hal_repurposed_vap_restore(ctrl, vap_index);
@@ -2498,12 +2510,12 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     free(map);
     if (ret != RETURN_OK) {
         // do not leave the vap down, it serves as hotspot until the next attempt
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d not repurposed, restoring hotspot\n",
-            vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d not repurposed, restoring hotspot\n",
+            __func__, __LINE__, vap_index);
         webconfig_hal_repurposed_vap_restore(ctrl, vap_index);
     } else {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d applied by the private service\n",
-            vap_index);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d applied by the private service\n",
+            __func__, __LINE__, vap_index);
         // the vap changed: published again (DML subdoc), as the private vaps are after a change,
         // so that its OVSDB rows and DML view follow it also when it keeps the role
         ctrl->webconfig_state |= ctrl_webconfig_state_vap_all_cfg_rsp_pending;
@@ -2529,8 +2541,8 @@ static void repurposed_vap_role_settle(wifi_ctrl_t *ctrl, int vap_index, bool ap
         sync_repurposed_vap_bridge_members(repurposed);
     }
     if (applied != repurposed) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d repurposed status %d -> %d\n",
-            vap_index, applied, repurposed);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d repurposed status %d -> %d\n",
+            __func__, __LINE__, vap_index, applied, repurposed);
         // the mac filter and dml views of the vap changed, and so the view of its clients
         ctrl->webconfig_state |= (ctrl_webconfig_state_macfilter_cfg_rsp_pending |
             ctrl_webconfig_state_vap_all_cfg_rsp_pending);
@@ -2548,8 +2560,8 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
     int ret;
 
     if ((vap_index < 0) || !isVapRepurposed(vap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d does not hold the role, force apply "
-            "ignored\n", vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d does not hold the role, force apply "
+            "ignored\n", __func__, __LINE__, vap_index);
         return RETURN_OK;
     }
     ret = repurposed_vap_apply(ctrl, true, NULL, true);
@@ -2575,14 +2587,14 @@ int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2)
     rfc_param->repurposed_vap_wpa2 = wpa2;
     if ((vap_index >= 0) && isVapRepurposed(vap_index) &&
         (webconfig_hal_repurposed_vap_force_apply(ctrl) != RETURN_OK)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d security %s not applied\n",
-            vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s not applied\n", __func__,
+            __LINE__, vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
         rfc_param->repurposed_vap_wpa2 = !wpa2;
         return RETURN_ERR;
     }
     get_wifidb_obj()->desc.update_rfc_config_fn(0, rfc_param);
-    wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d security %s persisted\n", vap_index,
-        wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
+    wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s persisted\n", __func__,
+        __LINE__, vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
     return RETURN_OK;
 }
 
@@ -2597,10 +2609,12 @@ static int repurposed_vap_disable(wifi_ctrl_t *ctrl)
         (webconfig_hal_repurposed_vap_apply(ctrl, false, NULL) == RETURN_OK)) {
         return RETURN_OK;
     }
-    wifi_util_repurposed_error(WIFI_CTRL, "disable failed, the feature stays enabled\n");
+    wifi_util_error_print(WIFI_CTRL, "%s:%d: disable failed, the feature stays enabled\n", __func__,
+        __LINE__);
     if (!isVapRepurposed(vap_index) &&
         (webconfig_hal_repurposed_vap_apply(ctrl, true, NULL) != RETURN_OK)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "vap_index:%d role not taken again\n", vap_index);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d role not taken again\n", __func__,
+            __LINE__, vap_index);
         // without the role, the private vaps keep their configured security
         repurposed_security_follow_role(ctrl);
         return RETURN_ERR;
@@ -2608,8 +2622,8 @@ static int repurposed_vap_disable(wifi_ctrl_t *ctrl)
     // the configured security recorded when the conversion started is kept
     repurposed_security_set_converted(ctrl, true);
     if (repurposed_security_apply(ctrl) != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "security conversion of the private vaps not "
-            "restored\n");
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: security conversion of the private vaps not "
+            "restored\n", __func__, __LINE__);
     }
     return RETURN_ERR;
 }
@@ -2645,8 +2659,8 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     }
 
     applied = (vap_index >= 0) && isVapRepurposed(vap_index);
-    wifi_util_repurposed_info(WIFI_CTRL, "request:%d rfc:%d applied:%d -> enable:%d\n",
-        data->repurposed_vap, rfc_param->repurposed_vap_enable, applied, enable);
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: request:%d rfc:%d applied:%d -> enable:%d\n", __func__,
+        __LINE__, data->repurposed_vap, rfc_param->repurposed_vap_enable, applied, enable);
     if ((vap_index >= 0) && !enable && rfc_param->repurposed_vap_enable) {
         ret = repurposed_vap_disable(ctrl);
     } else {
@@ -2657,15 +2671,17 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
         }
     }
     if (ret != RETURN_OK) {
-        wifi_util_repurposed_error(WIFI_CTRL, "repurposed vap %s failed\n",
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: repurposed vap %s failed\n", __func__, __LINE__,
             enable ? "enable" : "disable");
         // a reconciliation is retried on the next private change, the request is rejected
         ret = (data->repurposed_vap == webconfig_repurposed_vap_unchanged) ? RETURN_OK : RETURN_ERR;
     } else if (enable != rfc_param->repurposed_vap_enable) {
-        wifi_util_repurposed_info(WIFI_CTRL, "persisting the RFC as %d\n", enable);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: persisting the RFC as %d\n", __func__, __LINE__,
+            enable);
         rfc_param->repurposed_vap_enable = enable;
         if (get_wifidb_obj()->desc.update_rfc_config_fn(0, rfc_param) != RETURN_OK) {
-            wifi_util_repurposed_error(WIFI_CTRL, "failed to persist the RFC\n");
+            wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to persist the RFC\n", __func__,
+                __LINE__);
         }
         notify_repurposed_vap_enable(ctrl, enable);
     }
@@ -2686,8 +2702,8 @@ int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
     if ((getRepurposeTargetVapIndex() < 0) || (enabled == ctrl->repurposed_vap_status)) {
         return RETURN_OK;
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "feature %d -> %d\n", ctrl->repurposed_vap_status,
-        enabled);
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: feature %d -> %d\n", __func__, __LINE__,
+        ctrl->repurposed_vap_status, enabled);
     if (notify_repurposed_vap_status(ctrl, enabled) != RETURN_OK) {
         return RETURN_ERR;
     }
@@ -2708,7 +2724,7 @@ static bool repurposed_vap_request_report(wifi_ctrl_t *ctrl,
         return false;
     }
     ctrl->repurposed_request_pending = false;
-    wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc %s\n",
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc %s\n", __func__, __LINE__,
         ctrl->repurposed_request_enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC,
         applied ? "applied" : "failed");
     repurposed_vap_request_done(ctrl->repurposed_request_enable, applied);
@@ -2736,7 +2752,8 @@ int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
     // subdoc are the configuration, applied as received
     if (ctrl->repurposed_security_converted &&
         !get_wifi_db_rfc_parameters()->repurposed_vap_enable) {
-        wifi_util_repurposed_info(WIFI_CTRL, "feature reset, security conversion stopped\n");
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: feature reset, security conversion stopped\n",
+            __func__, __LINE__);
         repurposed_security_set_converted(ctrl, false);
     }
 #if defined(CONFIG_IEEE80211BE)
@@ -3070,7 +3087,7 @@ static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *da
         to_mac_str(acl_entry->mac, mac_str);
         str_tolower(mac_str);
         if ((new_config->acl_map == NULL) || (hash_map_get(new_config->acl_map, mac_str) == NULL)) {
-            wifi_util_repurposed_info(WIFI_MGR, "del mac:%s from %s\n",
+            wifi_util_info_print(WIFI_MGR, "%s:%d: del mac:%s from %s\n", __func__, __LINE__,
                 mac_str, private_vap_name);
             free(hash_map_remove(new_private->acl_map, mac_str));
         }
@@ -3086,7 +3103,7 @@ static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *da
                                                                  hash_map_get(current_config->acl_map, mac_str);
         if ((private_acl_entry == NULL) || (strncmp(private_acl_entry->device_name,
                 acl_entry->device_name, sizeof(acl_entry->device_name)) != 0)) {
-            wifi_util_repurposed_info(WIFI_MGR, "add mac:%s to %s\n",
+            wifi_util_info_print(WIFI_MGR, "%s:%d: add mac:%s to %s\n", __func__, __LINE__,
                 mac_str, private_vap_name);
             if ((private_acl_entry = hash_map_get(new_private->acl_map, mac_str)) != NULL) {
                 memcpy(private_acl_entry, acl_entry, sizeof(acl_entry_t));
@@ -3120,7 +3137,8 @@ int webconfig_hal_mac_filter_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_d
 
     if ((subdoc_type == webconfig_subdoc_type_mac_filter) &&
         (webconfig_repurposed_vap_acl_fold(data) != RETURN_OK)) {
-        wifi_util_repurposed_error(WIFI_MGR, "repurposed vap mac filter not applied\n");
+        wifi_util_error_print(WIFI_MGR, "%s:%d: repurposed vap mac filter not applied\n", __func__,
+            __LINE__);
         ret = RETURN_ERR;
     }
 

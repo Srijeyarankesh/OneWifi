@@ -196,8 +196,8 @@ void process_btm_request_send_event(void *data, uint32_t len) {
     }
 
     if (isVapRepurposed(msg->ap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "steering is disabled on vap_index:%d\n",
-            msg->ap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: steering is disabled on vap_index:%d\n", __func__,
+            __LINE__, msg->ap_index);
         return;
     }
 
@@ -1788,8 +1788,8 @@ int add_acl_entry_to_vap(char *mac_str, int vap_index, int reason, long long int
     }
 
     if (isVapRepurposed(vap_index)) {
-        wifi_util_repurposed_dbg(WIFI_CTRL, "vap_index %d is repurposed, no greylist entry\n",
-            vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index %d is repurposed, no greylist entry\n",
+            __func__, __LINE__, vap_index);
         return RETURN_ERR;
     }
 
@@ -2645,8 +2645,8 @@ static void process_wps_results_event(wifi_wps_event_t *wps_event)
     // the results of the repurposed vap are not stored: its configuration is never persisted and
     // its wps sessions are the ones of the private vaps
     if (isVapRepurposed(vap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "wps event %d ignored on vap_index:%d\n",
-            wps_event->event, vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: wps event %d ignored on vap_index:%d\n", __func__,
+            __LINE__, wps_event->event, vap_index);
         return;
     }
 
@@ -2693,8 +2693,8 @@ void process_factory_reset_command(bool type)
 
     // the repurposed vap is disabled by default, the hotspot vap is restored while wifidb has it
     if (repurposed) {
-        wifi_util_repurposed_info(WIFI_CTRL, "factory reset: restoring vap_index:%d as hotspot\n",
-            repurposed_vap_index);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: factory reset: restoring vap_index:%d as hotspot\n",
+            __func__, __LINE__, repurposed_vap_index);
         webconfig_hal_repurposed_vap_apply(&p_wifi_mgr->ctrl, false, NULL);
     }
 
@@ -3249,8 +3249,8 @@ void process_wps_command_event(unsigned int vap_index)
 #ifdef FEATURE_SUPPORT_WPS
     // hostapd runs the wps of the repurposed vap in the sessions of the private vaps only
     if (isVapRepurposed(vap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d wps runs with the private vaps only, "
-            "request ignored\n", vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wps runs with the private vaps only, "
+            "request ignored\n", __func__, __LINE__, vap_index);
         return;
     }
     wifi_util_info_print(WIFI_CTRL,"%s:%d wifi wps test vap index = %d\n",__func__, __LINE__, vap_index);
@@ -3270,8 +3270,8 @@ void process_wps_pin_command_event(void *data)
     wifi_util_info_print(WIFI_CTRL,"%s:%d wifi wps pin vap index = %d, wps_pin:%s\n",__func__, __LINE__,
                                         wps_config->vap_index, wps_config->wps_pin);
     if (isVapRepurposed(wps_config->vap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d wps runs with the private vaps only, "
-            "request ignored\n", wps_config->vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wps runs with the private vaps only, "
+            "request ignored\n", __func__, __LINE__, wps_config->vap_index);
         return;
     }
     wifi_hal_setApWpsPin(wps_config->vap_index, wps_config->wps_pin);
@@ -3290,8 +3290,8 @@ static void process_wps_cancel_event(void *data)
 
     // a cancel would end the session of every private vap in hostapd
     if (isVapRepurposed(vap_index)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "vap_index:%d wps runs with the private vaps only, "
-            "request ignored\n", vap_index);
+        wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wps runs with the private vaps only, "
+            "request ignored\n", __func__, __LINE__, vap_index);
         return;
     }
 #ifndef EASY_MESH_NODE
@@ -5003,7 +5003,8 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
         bool wpa2;
 
         if ((raw == NULL) || (len != sizeof(wpa2))) {
-            wifi_util_repurposed_error(WIFI_CTRL, "invalid security event, len:%u\n", len);
+            wifi_util_error_print(WIFI_CTRL, "%s:%d: invalid security event, len:%u\n", __func__,
+                __LINE__, len);
             break;
         }
         memcpy(&wpa2, raw, sizeof(wpa2));
@@ -5035,26 +5036,28 @@ static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *r
     uint32_t pending;
 
     if ((raw == NULL) || (len != sizeof(enable))) {
-        wifi_util_repurposed_error(WIFI_CTRL, "invalid request event, len:%u\n", len);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: invalid request event, len:%u\n", __func__,
+            __LINE__, len);
         return;
     }
     memcpy(&enable, raw, sizeof(enable));
     if (!repurposed_vap_request_waited(enable)) {
-        wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc refused as not applied "
-            "in time, dropped\n", enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+        wifi_util_info_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc refused as not applied "
+            "in time, dropped\n", __func__, __LINE__, enable ? "enable" : "disable",
+            WIFI_REPURPOSED_VAP_SUBDOC);
         return;
     }
 
     data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
     if ((data == NULL) || (encode_repurposed_vap_request(ctrl, enable, data) != RETURN_OK)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "%s request of the %s subdoc not applied\n",
-            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc not applied\n",
+            __func__, __LINE__, enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
         repurposed_vap_request_done(enable, false);
         free(data);
         return;
     }
-    wifi_util_repurposed_info(WIFI_CTRL, "%s request of the %s subdoc: private subdoc encoded "
-        "from the applied private vaps\n", enable ? "enable" : "disable",
+    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc: private subdoc encoded "
+        "from the applied private vaps\n", __func__, __LINE__, enable ? "enable" : "disable",
         WIFI_REPURPOSED_VAP_SUBDOC);
     // webconfig_hal_private_vap_apply() reports the result, also when a channel switch delays it
     ctrl->repurposed_request_pending = true;
@@ -5067,8 +5070,8 @@ static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *r
     // neither applied nor delayed by a channel switch: refused at once
     if (ctrl->repurposed_request_pending &&
         (queue_count(ctrl->vif_apply_pending_queue) == pending)) {
-        wifi_util_repurposed_error(WIFI_CTRL, "%s request of the %s subdoc not applied\n",
-            enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
+        wifi_util_error_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc not applied\n",
+            __func__, __LINE__, enable ? "enable" : "disable", WIFI_REPURPOSED_VAP_SUBDOC);
         ctrl->repurposed_request_pending = false;
         repurposed_vap_request_done(enable, false);
     }

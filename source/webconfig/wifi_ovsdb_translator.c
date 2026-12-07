@@ -78,24 +78,15 @@ typedef enum {
 static ovsdb_vap_view_t get_ovsdb_vap_view(const webconfig_external_ovsdb_t *proto,
     wifi_platform_property_t *wifi_prop, const wifi_vap_info_t *vap)
 {
-    static int logged_view = -1; // the view of the last log line: each change is logged once
     wifi_vap_name_t vap_name = { 0 };
-    ovsdb_vap_view_t view;
 
     if ((proto->repurposed_vap_supported == false) || (vap->vap_mode != wifi_vap_mode_ap) ||
         (convert_vap_index_to_name(wifi_prop, vap->vap_index, vap_name) != RETURN_OK) ||
         (strcmp(vap_name, REPURPOSED_VAP_TARGET_NAME) != 0)) {
         return ovsdb_vap_view_type;
     }
-    view = (strcmp(vap->repurposed_vap_name, WIFI_REPURPOSED_PRIVATE_2G_NAME) == 0) ?
+    return (strcmp(vap->repurposed_vap_name, WIFI_REPURPOSED_PRIVATE_2G_NAME) == 0) ?
         ovsdb_vap_view_private : ovsdb_vap_view_absent;
-    if ((int)view != logged_view) {
-        logged_view = view;
-        wifi_util_repurposed_info(WIFI_WEBCONFIG, "%s in the OVSDB tables: %s (role:'%s')\n",
-            vap_name, (view == ovsdb_vap_view_private) ? "a private VIF" : "no rows",
-            vap->repurposed_vap_name);
-    }
-    return view;
 }
 
 /* The interface map entry of the private VAP on the radio of iface_map */
@@ -1228,8 +1219,8 @@ webconfig_error_t webconfig_ovsdb_encode(webconfig_t *config,
     // OVSM sends the configuration of its tables, never a request of the repurposed vap, which a
     // private subdoc of OneWifi decoded before can have left (encode_private_subdoc())
     if (webconfig_ovsdb_data.u.decoded.repurposed_vap != webconfig_repurposed_vap_unchanged) {
-        wifi_util_repurposed_info(WIFI_WEBCONFIG, "%s request of a decoded private subdoc not "
-            "sent by OVSM (subdoc type %d)\n",
+        wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s request of a decoded private subdoc not "
+            "sent by OVSM (subdoc type %d)\n", __func__, __LINE__,
             (webconfig_ovsdb_data.u.decoded.repurposed_vap == webconfig_repurposed_vap_enable) ?
                 "enable" : "disable", type);
     }
@@ -2436,7 +2427,8 @@ static wifi_vap_info_t *repurposed_vap_as_private(const wifi_vap_info_t *vap)
     wifi_vap_info_t *private_vap;
 
     if ((private_vap = malloc(sizeof(*private_vap))) == NULL) {
-        wifi_util_repurposed_error(WIFI_WEBCONFIG, "malloc failed for %s\n", vap->vap_name);
+        wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: malloc failed for %s\n", __func__, __LINE__,
+            vap->vap_name);
         return NULL;
     }
     memcpy(private_vap, vap, sizeof(*private_vap));
@@ -2459,8 +2451,8 @@ static webconfig_error_t translate_repurposed_vap_info_to_vif_config(wifi_vap_in
     webconfig_error_t ret;
 
     if ((private_map = get_private_interface_map(wifi_prop, iface_map)) == NULL) {
-        wifi_util_repurposed_error(WIFI_WEBCONFIG, "no private vap on the radio of %s\n",
-            vap->vap_name);
+        wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: no private vap on the radio of %s\n",
+            __func__, __LINE__, vap->vap_name);
         return webconfig_error_translate_to_ovsdb;
     }
     row_map = *iface_map;
@@ -2475,12 +2467,13 @@ static webconfig_error_t translate_repurposed_vap_info_to_vif_config(wifi_vap_in
     if ((ret != webconfig_error_none) ||
         (translate_macfilter_from_rdk_vap_to_ovsdb_vif_config(rdk_vap, vap_row) !=
             webconfig_error_none)) {
-        wifi_util_repurposed_error(WIFI_WEBCONFIG, "translation of %s failed\n", vap->vap_name);
+        wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: translation of %s failed\n", __func__,
+            __LINE__, vap->vap_name);
         return webconfig_error_translate_to_ovsdb;
     }
-    wifi_util_repurposed_dbg(WIFI_WEBCONFIG, "%s config row as a private vap: %s enabled:%d "
-        "ssid:%s bridge:%s vlan:%d\n", vap->vap_name, vap_row->if_name, vap_row->enabled,
-        vap_row->ssid, vap_row->bridge, vap_row->vlan_id);
+    wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s config row as a private vap: %s enabled:%d "
+        "ssid:%s bridge:%s vlan:%d\n", __func__, __LINE__, vap->vap_name, vap_row->if_name,
+        vap_row->enabled, vap_row->ssid, vap_row->bridge, vap_row->vlan_id);
     return webconfig_error_none;
 }
 
@@ -3276,8 +3269,8 @@ static webconfig_error_t translate_repurposed_vap_info_to_vif_state(wifi_vap_inf
     webconfig_error_t ret;
 
     if ((private_map = get_private_interface_map(wifi_prop, iface_map)) == NULL) {
-        wifi_util_repurposed_error(WIFI_WEBCONFIG, "no private vap on the radio of %s\n",
-            vap->vap_name);
+        wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: no private vap on the radio of %s\n",
+            __func__, __LINE__, vap->vap_name);
         return webconfig_error_translate_to_ovsdb;
     }
     row_map = *iface_map;
@@ -3292,13 +3285,14 @@ static webconfig_error_t translate_repurposed_vap_info_to_vif_state(wifi_vap_inf
     if ((ret != webconfig_error_none) ||
         (translate_macfilter_from_rdk_vap_to_ovsdb_vif_state(rdk_vap, vap_row) !=
             webconfig_error_none)) {
-        wifi_util_repurposed_error(WIFI_WEBCONFIG, "translation of %s failed\n", vap->vap_name);
+        wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: translation of %s failed\n", __func__,
+            __LINE__, vap->vap_name);
         return webconfig_error_translate_to_ovsdb;
     }
     min_hw_mode_conversion(private_map->index, "", vap_row->min_hw_mode, "STATE");
-    wifi_util_repurposed_dbg(WIFI_WEBCONFIG, "%s published as a private vap: %s enabled:%d "
-        "ssid:%s bridge:%s vlan:%d\n", vap->vap_name, vap_row->if_name, vap_row->enabled,
-        vap_row->ssid, vap_row->bridge, vap_row->vlan_id);
+    wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s published as a private vap: %s enabled:%d "
+        "ssid:%s bridge:%s vlan:%d\n", __func__, __LINE__, vap->vap_name, vap_row->if_name,
+        vap_row->enabled, vap_row->ssid, vap_row->bridge, vap_row->vlan_id);
     return webconfig_error_none;
 }
 
@@ -3638,8 +3632,8 @@ static webconfig_error_t translate_vap_clients_to_ovsdb_associated_clients(
         }
     }
     if (as_private) {
-        wifi_util_repurposed_dbg(WIFI_WEBCONFIG, "%s: %u clients translated as private clients\n",
-            rdk_vap_info->vap_name, associated_client_count - *client_count);
+        wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s: %u clients translated as private clients\n",
+            __func__, __LINE__, rdk_vap_info->vap_name, associated_client_count - *client_count);
     }
     *client_count = associated_client_count;
 

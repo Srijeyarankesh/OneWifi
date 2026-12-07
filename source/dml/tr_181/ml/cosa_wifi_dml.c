@@ -8944,8 +8944,8 @@ Security_SetParamBoolValue
     {
         if (l_security_cfg->wpa3_transition_disable != bValue) {
             if (repurposed_vap_security_locked(instance_number - 1)) {
-                wifi_util_repurposed_error(WIFI_DMCLI, "%s %s rejected while the repurposed "
-                    "vap feature is enabled\n", vapInfo->vap_name, ParamName);
+                wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s %s rejected while the repurposed "
+                    "vap feature is enabled\n", __func__, __LINE__, vapInfo->vap_name, ParamName);
                 return FALSE;
             }
             l_security_cfg->wpa3_transition_disable = bValue;
@@ -9108,8 +9108,8 @@ Security_SetParamUlongValue
         if ( l_security_cfg->encr != uValue )
         {
             if (repurposed_vap_security_locked(instance_number - 1)) {
-                wifi_util_repurposed_error(WIFI_DMCLI, "%s %s rejected while the repurposed "
-                    "vap feature is enabled\n", vapInfo->vap_name, ParamName);
+                wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s %s rejected while the repurposed "
+                    "vap feature is enabled\n", __func__, __LINE__, vapInfo->vap_name, ParamName);
                 return FALSE;
             }
 	    wifi_util_dbg_print(WIFI_DMCLI,"%s:%d:X_CISCO_COM_EncryptionMethod=%d Value = %d  \n",__func__, __LINE__,l_security_cfg->encr,uValue);
@@ -9270,8 +9270,8 @@ Security_SetParamStringValue
          AnscEqualString(ParamName, "X_COMCAST-COM_KeyPassphrase", TRUE) ||
          AnscEqualString(ParamName, "PreSharedKey", TRUE) ||
          AnscEqualString(ParamName, "SAEPassphrase", TRUE))) {
-        wifi_util_repurposed_error(WIFI_DMCLI, "%s %s rejected: the repurposed vap has the "
-            "passphrase of the private vaps\n", vapInfo->vap_name, ParamName);
+        wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s %s rejected: the repurposed vap has the "
+            "passphrase of the private vaps\n", __func__, __LINE__, vapInfo->vap_name, ParamName);
         return FALSE;
     }
 
@@ -9305,8 +9305,8 @@ Security_SetParamStringValue
             return TRUE;
         }
         if (repurposed_vap_security_locked(instance_number - 1)) {
-            wifi_util_repurposed_error(WIFI_DMCLI, "%s %s rejected while the repurposed vap "
-                "feature is enabled\n", vapInfo->vap_name, ParamName);
+            wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s %s rejected while the repurposed vap "
+                "feature is enabled\n", __func__, __LINE__, vapInfo->vap_name, ParamName);
             return FALSE;
         }
 
@@ -9653,8 +9653,8 @@ Security_SetParamStringValue
         if (l_security_cfg->mfp == mfp)
             return TRUE;
         if (repurposed_vap_security_locked(instance_number - 1)) {
-            wifi_util_repurposed_error(WIFI_DMCLI, "%s %s rejected while the repurposed vap "
-                "feature is enabled\n", vapInfo->vap_name, ParamName);
+            wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s %s rejected while the repurposed vap "
+                "feature is enabled\n", __func__, __LINE__, vapInfo->vap_name, ParamName);
             return FALSE;
         }
         const char *MFPConfigOptions[MFPCONFIG_OPTIONS_SET] = {"Disabled", "Optional", "Required"};
