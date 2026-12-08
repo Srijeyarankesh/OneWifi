@@ -415,6 +415,7 @@ void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_securi
     const wifi_vap_security_t *applied);
 void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_security_t *sec);
 bool repurposed_vap_security_locked(unsigned int vap_index);
+bool repurposed_vap_wpa2_get(void);
 int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode);
 int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled);
 int publish_repurposed_vap_status(wifi_ctrl_t *ctrl);

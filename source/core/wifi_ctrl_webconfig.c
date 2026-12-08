@@ -162,7 +162,7 @@ void webconfig_init_subdoc_data(webconfig_subdoc_data_t *data)
     memcpy((unsigned char *)&data->u.decoded.config, (unsigned char *)&mgr->global_config, sizeof(wifi_global_config_t));
     memcpy((unsigned char *)&data->u.decoded.hal_cap, (unsigned char *)&mgr->hal_cap, sizeof(wifi_hal_capability_t));
     data->u.decoded.num_radios = getNumberRadios();
-    data->u.decoded.repurposed_vap_wpa2 = get_wifi_db_rfc_parameters()->repurposed_vap_wpa2;
+    data->u.decoded.repurposed_vap_wpa2 = repurposed_vap_wpa2_get();
 }
 
 int update_vap_params_to_hal_and_db(wifi_vap_info_t *vap, bool enable_or_disable) {
@@ -957,6 +957,17 @@ bool repurposed_vap_security_locked(unsigned int vap_index)
         (isVapPrivate(vap_index) || isVapRepurposed(vap_index));
 }
 
+bool repurposed_vap_wpa2_get(void)
+{
+    wifi_security_modes_t mode = get_wifi_db_rfc_parameters()->repurposed_vap_security_mode;
+
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+    return mode != wifi_security_mode_wpa3_compatibility;
+#else
+    return mode == wifi_security_mode_wpa2_personal;
+#endif
+}
+
 int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode)
 {
     bool wpa2 = (mode == wifi_security_mode_wpa2_personal);
@@ -964,21 +975,13 @@ int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes
     if (!isVapRepurposed(vap_index)) {
         return RETURN_ERR;
     }
-#if defined(_WNXL11BWL_PRODUCT_REQ_)
-    if (!wpa2) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security mode %d refused: the "
-            "repurposed vap runs WPA2-Personal\n", __func__, __LINE__, vap_index, mode);
-        return RETURN_ERR;
-    }
-    return RETURN_OK;
-#else
     if (!wpa2 && (mode != wifi_security_mode_wpa3_compatibility)) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security mode %d refused: the "
             "repurposed vap runs WPA2-Personal or WPA3-Personal-Compatibility\n", __func__,
             __LINE__, vap_index, mode);
         return RETURN_ERR;
     }
-    if (wpa2 == get_wifi_db_rfc_parameters()->repurposed_vap_wpa2) {
+    if (wpa2 == repurposed_vap_wpa2_get()) {
         return RETURN_OK;
     }
     if (push_event_to_ctrl_queue(&wpa2, sizeof(wpa2), wifi_event_type_webconfig,
@@ -990,7 +993,6 @@ int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes
     wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s queued\n", __func__, __LINE__,
         vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
     return RETURN_OK;
-#endif
 }
 
 int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data, char **vap_names, unsigned int size)
@@ -2273,8 +2275,7 @@ int init_repurposed_vap_config(void)
     }
 
     if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
-            get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &vap_info) !=
-        webconfig_error_none) {
+            repurposed_vap_wpa2_get(), &vap_info) != webconfig_error_none) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d stays a hotspot\n", __func__,
             __LINE__, vap_index);
         sync_repurposed_vap_bridge_members(false);
@@ -2377,8 +2378,7 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     if (vap_config != NULL) {
         memcpy(&map->vap_array[0], vap_config, sizeof(wifi_vap_info_t));
     } else if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
-                   get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &map->vap_array[0]) !=
-        webconfig_error_none) {
+                   repurposed_vap_wpa2_get(), &map->vap_array[0]) != webconfig_error_none) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d cannot be derived from the private "
             "vaps\n", __func__, __LINE__, vap_index);
         free(map);
@@ -2465,17 +2465,19 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
 int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2)
 {
     wifi_rfc_dml_parameters_t *rfc_param = get_wifi_db_rfc_parameters();
+    wifi_security_modes_t mode = rfc_param->repurposed_vap_security_mode;
     int vap_index = getRepurposeTargetVapIndex();
 
-    if (rfc_param->repurposed_vap_wpa2 == wpa2) {
+    if (repurposed_vap_wpa2_get() == wpa2) {
         return RETURN_OK;
     }
-    rfc_param->repurposed_vap_wpa2 = wpa2;
+    rfc_param->repurposed_vap_security_mode = wpa2 ? wifi_security_mode_wpa2_personal :
+        wifi_security_mode_wpa3_compatibility;
     if ((vap_index >= 0) && isVapRepurposed(vap_index) &&
         (webconfig_hal_repurposed_vap_force_apply(ctrl) != RETURN_OK)) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s not applied\n", __func__,
             __LINE__, vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
-        rfc_param->repurposed_vap_wpa2 = !wpa2;
+        rfc_param->repurposed_vap_security_mode = mode;
         return RETURN_ERR;
     }
     get_wifidb_obj()->desc.update_rfc_config_fn(0, rfc_param);

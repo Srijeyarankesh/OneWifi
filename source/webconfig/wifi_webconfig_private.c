@@ -169,9 +169,6 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
         snprintf(security->u.key.key, sizeof(security->u.key.key), "%s",
             key_source->u.bss_info.security.u.key.key);
     }
-#if defined(_WNXL11BWL_PRODUCT_REQ_)
-    wpa2 = true;
-#endif
     if (wpa2) {
         security->encr = wifi_encryption_aes;
         security->mode = wifi_security_mode_wpa2_personal;
