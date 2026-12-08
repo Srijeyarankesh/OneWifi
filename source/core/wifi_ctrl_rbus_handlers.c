@@ -854,7 +854,6 @@ int notify_wifi_sec_mode_enabled(wifi_ctrl_t *ctrl, int ap_index, char *old_mode
     return RETURN_OK;
 }
 
-/* Sync notification of the repurposed vap RFC change */
 int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable)
 {
     bus_error_t rc;
@@ -879,7 +878,6 @@ int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable)
     return RETURN_OK;
 }
 
-/* Event of the repurposed vap feature state, see publish_repurposed_vap_status() */
 int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled)
 {
     bus_error_t rc;
@@ -898,7 +896,6 @@ int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled)
         WIFI_REPURPOSED_VAP_STATUS, enabled);
     rc = get_bus_descriptor()->bus_event_publish_fn(&ctrl->handle, WIFI_REPURPOSED_VAP_STATUS,
         &rdata);
-    // without a subscriber the event is published all the same: the state is announced
     if ((rc != bus_error_success) && (rc != bus_error_nosubscribers)) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: bus_event_publish_fn failed %d\n", __func__,
             __LINE__, rc);
@@ -4675,8 +4672,6 @@ bus_error_t set_force_vap_apply(char *name, raw_data_t *p_data, bus_user_data_t 
     }
 
     ret = sscanf(name, "Device.WiFi.AccessPoint.%d.ForceApply", &idx);
-    // the repurposed vap is configured from the private vaps only: the control thread creates it
-    // again (self-heal of a vap found down)
     if ((ret == 1) && (idx > 0) && isVapRepurposed(idx - 1)) {
         wifi_util_info_print(WIFI_CTRL, "%s:%d: %s: repurposed vap created again\n", __func__,
             __LINE__, name);
@@ -4752,7 +4747,6 @@ bus_error_t get_repurposed_vap_param(char *name, raw_data_t *p_data, bus_user_da
     if (strcmp(name, WIFI_REPURPOSED_VAP_ENABLE) == 0) {
         p_data->raw_data.b = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
     } else if (strcmp(name, WIFI_REPURPOSED_VAP_STATUS) == 0) {
-        // the feature state as announced, once its change is applied
         p_data->raw_data.b = (vap_index >= 0) &&
             ((wifi_ctrl_t *)get_wifictrl_obj())->repurposed_vap_status;
     } else {
@@ -4809,9 +4803,6 @@ bus_error_t set_repurposed_vap_enable(char *name, raw_data_t *p_data, bus_user_d
     return bus_error_success;
 }
 
-/* The private subdoc carries a repurposed vap request: encoded into data from the current
- * configuration, an enable with the repurposed vap configuration derived from it. On success the
- * caller frees the encoded data (webconfig_data_free()). */
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data)
 {
     webconfig_init_subdoc_data(data);
@@ -4827,8 +4818,6 @@ int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subd
     return RETURN_OK;
 }
 
-/* The exec handler of the repurposed2gvap subdoc waits for the result of its request, as the one of
- * the hotspot subdoc does (hotspot_cfg_sem_wait_duration()). One blob is handled at a time. */
 static struct {
     pthread_once_t once;
     pthread_mutex_t lock;
@@ -4849,12 +4838,6 @@ static void repurposed_vap_request_init(void)
     pthread_condattr_destroy(&attr);
 }
 
-/* Apply a request of the repurposed2gvap subdoc for its exec handler and wait for the result, so
- * that the blob is acknowledged only once applied. Only the request is queued: the control thread
- * encodes its private subdoc from the private vaps applied by then, so that the privatessid subdoc
- * of the same webcfg sync, queued before it, is not undone by an older copy. Returns RETURN_OK
- * once applied, RETURN_ERR when the request could not be queued or failed (and was undone), and
- * ETIMEDOUT when it was not applied within timeout_sec; the control thread then drops it. */
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec)
 {
     struct timespec ts;
@@ -4900,8 +4883,6 @@ int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec)
     return ret;
 }
 
-/* The control thread checks that the exec handler still waits for the request before applying it:
- * a request it no longer waits for was refused to the cloud as not applied in time. */
 bool repurposed_vap_request_waited(bool enable)
 {
     bool waited;
@@ -4914,8 +4895,6 @@ bool repurposed_vap_request_waited(bool enable)
     return waited;
 }
 
-/* The control thread reports the result of the request to the exec handler that waits for it, as
- * hotspot_cfg_sem_signal() does for the hotspot subdoc */
 void repurposed_vap_request_done(bool enable, bool applied)
 {
     pthread_once(&g_repurposed_request.once, repurposed_vap_request_init);
@@ -4930,7 +4909,6 @@ void repurposed_vap_request_done(bool enable, bool applied)
 }
 
 extern void webconf_process_repurposed_vap(const char *enb);
-/* The repurposed2gvap blob that webcfg sets: base64 of its msgpack */
 bus_error_t set_repurposed_vap_subdoc(char *name, raw_data_t *p_data, bus_user_data_t *user_data)
 {
     (void)name;

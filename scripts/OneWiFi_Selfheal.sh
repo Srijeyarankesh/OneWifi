@@ -34,7 +34,6 @@ radio_6g_instance=3
 private_2g_instance=1
 private_5g_instance=2
 private_6g_instance=17
-# the repurposed private 2.4 GHz vap (Device.WiFi.Repurposed2GVap): a private vap while enabled
 repurposed_2g_instance=9
 repurposed_2g_ifname="wl0.5"
 lnf_2g_instance=7
@@ -88,7 +87,6 @@ vap_restart()
     echo_t "$1  self heal executed" >> $LOG_FILE
 }
 
-# The repurposed private 2.4 GHz vap holds its private role (the feature is enabled)
 repurposed_vap_enabled()
 {
     [ "`dmcli eRT retv Device.WiFi.Repurposed2GVap.Status`" == "true" ]
@@ -226,7 +224,6 @@ onewifi_conn_clients_count() {
     if [ "$num_radios" -eq 3 ]; then
         radio_arr=( 1 2 17 )
     fi
-    # the clients of the repurposed private 2.4 GHz vap are private clients too
     if repurposed_vap_enabled; then
         radio_arr=( "${radio_arr[@]}" $repurposed_2g_instance )
     fi
@@ -436,7 +433,6 @@ do
                             vap_2g_down=0
                         fi
                     fi
-                    # the repurposed private 2.4 GHz vap, checked as the private one
                     if [ "$MODEL_NUM" != "VTER11QEL" ] && repurposed_vap_enabled; then
                         status_repurposed_2g=`dmcli eRT getv Device.WiFi.AccessPoint.$repurposed_2g_instance.Enable | grep "value:" | cut -f2- -d:| cut -f2- -d: | tr -d ' '`
                         if [ "$status_repurposed_2g" == "true" ]; then

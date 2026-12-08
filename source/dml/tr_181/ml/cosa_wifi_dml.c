@@ -9264,7 +9264,6 @@ Security_SetParamStringValue
     if (!ParamName || !pString)
         return FALSE;
 
-    // the vap holding the repurposed role has the passphrase of the private vaps
     if (isVapRepurposed(instance_number - 1) &&
         (AnscEqualString(ParamName, "KeyPassphrase", TRUE) ||
          AnscEqualString(ParamName, "X_COMCAST-COM_KeyPassphrase", TRUE) ||
@@ -9294,7 +9293,6 @@ Security_SetParamStringValue
         wifi_util_dbg_print(WIFI_DMCLI, "%s:%d old mode: %d new mode: %d\n", __func__, __LINE__,
             l_security_cfg->mode, TmpMode);
 
-        // the vap holding the repurposed role: the security of the repurposed vap
         if (isVapRepurposed(instance_number - 1)) {
             return (repurposed_vap_security_mode_set(instance_number - 1, TmpMode) == RETURN_OK) ?
                 TRUE : FALSE;

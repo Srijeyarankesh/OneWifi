@@ -1559,13 +1559,6 @@ pErr wifi_home_vap_exec_handler(void *blob)
 
 }
 
-/* The repurposed2gvap blob: {"Repurposed2GVap": {"Enabled": <boolean>}}. The object and its
- * Enabled are required; other keys, as the cloud's Version and SubDocName and webcfg's
- * subdoc_name, version and transaction_id, are ignored. A request this device cannot take is
- * rejected, so that the cloud does not keep a state the device cannot have: no secure 2.4 GHz
- * hotspot vap to repurpose, or an enable whose repurposed vap configuration cannot be derived (no
- * private passphrase). The request is then applied as the WebPA Enable is, and the blob is
- * acknowledged once it is: a request that fails, undone, or is not applied in time is refused. */
 pErr wifi_repurposed_vap_exec_handler(void *blob)
 {
     pErr execRetVal = NULL;
@@ -1605,7 +1598,6 @@ pErr wifi_repurposed_vap_exec_handler(void *blob)
         goto done;
     }
 
-    // an enable needs the repurposed vap configuration of the current private vaps
     if (request == webconfig_repurposed_vap_enable) {
         data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
         vap_info = (wifi_vap_info_t *)malloc(sizeof(wifi_vap_info_t));
@@ -1630,7 +1622,6 @@ pErr wifi_repurposed_vap_exec_handler(void *blob)
         }
     }
 
-    // nothing is kept while waiting for the apply
     cJSON_Delete(root);
     root = NULL;
     free(vap_info);
@@ -2396,9 +2387,6 @@ void webconf_process_ignitewifi(const char *enb)
 #endif
 }
 
-/* Device.WiFi.Repurposed2GVap.SubdocData: the repurposed2gvap blob of webcfg. The version and
- * transaction id are those webcfg appends (webconf_ver_txn(), case-sensitive "version": the cloud's
- * own "Version" of the blob is a string and is not it). */
 void webconf_process_repurposed_vap(const char *enb)
 {
 #ifdef ONEWIFI_RDKB_APP_SUPPORT

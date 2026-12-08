@@ -89,10 +89,6 @@ webconfig_error_t translate_to_dml_subdoc(webconfig_t *config, webconfig_subdoc_
     return webconfig_error_none;
 }
 
-/* The repurposed private 2.4 GHz VAP is in the private bridge only at runtime, its interface map
- * entry keeps the hotspot bridge. It is published with the bridge its configuration is in, so
- * that the consumers of the interface map (the CUJO agent) see a private network VAP while it
- * holds the role. The interface map of OneWifi itself is not changed. */
 static void get_published_interface_map(const webconfig_subdoc_decoded_data_t *params,
     unsigned int i, wifi_interface_name_idex_map_t *published_map)
 {

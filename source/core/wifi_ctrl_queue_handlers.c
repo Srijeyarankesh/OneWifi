@@ -2642,8 +2642,6 @@ static void process_wps_results_event(wifi_wps_event_t *wps_event)
     wifi_util_info_print(WIFI_CTRL, "%s:%d wps event[%d] is received\n", __func__, __LINE__,
         wps_event->event);
 
-    // the results of the repurposed vap are not stored: its configuration is never persisted and
-    // its wps sessions are the ones of the private vaps
     if (isVapRepurposed(vap_index)) {
         wifi_util_dbg_print(WIFI_CTRL, "%s:%d: wps event %d ignored on vap_index:%d\n", __func__,
             __LINE__, wps_event->event, vap_index);
@@ -2691,7 +2689,6 @@ void process_factory_reset_command(bool type)
     p_wifi_mgr->ctrl.factory_reset = type;
     wifi_util_info_print(WIFI_CTRL,"%s:%d and type is %d\n",__func__,__LINE__,type);
 
-    // the repurposed vap is disabled by default, the hotspot vap is restored while wifidb has it
     if (repurposed) {
         wifi_util_info_print(WIFI_CTRL, "%s:%d: factory reset: restoring vap_index:%d as hotspot\n",
             __func__, __LINE__, repurposed_vap_index);
@@ -2719,7 +2716,6 @@ void process_factory_reset_command(bool type)
     if (repurposed) {
         sync_repurposed_vap_bridge_members(false);
     }
-    // the feature is disabled by default
     publish_repurposed_vap_status(&p_wifi_mgr->ctrl);
     wifi_util_dbg_print(WIFI_DB,"WIFI Factory reset started wifidb monitor %d\n",__LINE__);
     get_wifidb_obj()->desc.start_monitor_fn();
@@ -3247,7 +3243,6 @@ void process_xfi_tel_enable_rfc(bool type)
 void process_wps_command_event(unsigned int vap_index)
 {
 #ifdef FEATURE_SUPPORT_WPS
-    // hostapd runs the wps of the repurposed vap in the sessions of the private vaps only
     if (isVapRepurposed(vap_index)) {
         wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wps runs with the private vaps only, "
             "request ignored\n", __func__, __LINE__, vap_index);
@@ -3288,7 +3283,6 @@ static void process_wps_cancel_event(void *data)
 
     INT vap_index = *(INT*)data;
 
-    // a cancel would end the session of every private vap in hostapd
     if (isVapRepurposed(vap_index)) {
         wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wps runs with the private vaps only, "
             "request ignored\n", __func__, __LINE__, vap_index);
@@ -5023,11 +5017,6 @@ void handle_webconfig_event(wifi_ctrl_t *ctrl, const char *raw, unsigned int len
     data = NULL;
 }
 
-/* A request of the repurposed2gvap subdoc (apply_repurposed_vap_request()). Its private subdoc
- * is encoded here, from the private vaps as applied by now, and applied as the WebPA request's
- * private subdoc is: the events queued before it are applied, so a privatessid of the same
- * webcfg sync is not undone. Its result goes to the exec handler, which waits for it. A request
- * that the exec handler no longer waits for was refused to the cloud: it is dropped. */
 static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *raw,
     unsigned int len)
 {
@@ -5059,7 +5048,6 @@ static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *r
     wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc: private subdoc encoded "
         "from the applied private vaps\n", __func__, __LINE__, enable ? "enable" : "disable",
         WIFI_REPURPOSED_VAP_SUBDOC);
-    // webconfig_hal_private_vap_apply() reports the result, also when a channel switch delays it
     ctrl->repurposed_request_pending = true;
     ctrl->repurposed_request_enable = enable;
     pending = queue_count(ctrl->vif_apply_pending_queue);
@@ -5067,7 +5055,6 @@ static void handle_repurposed_vap_request_event(wifi_ctrl_t *ctrl, const char *r
         wifi_event_webconfig_set_data);
     webconfig_data_free(data);
     free(data);
-    // neither applied nor delayed by a channel switch: refused at once
     if (ctrl->repurposed_request_pending &&
         (queue_count(ctrl->vif_apply_pending_queue) == pending)) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: %s request of the %s subdoc not applied\n",

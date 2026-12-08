@@ -44,8 +44,6 @@ else
     ssid1="wl0.1"
     ssid2="wl1.1"
 fi
-# the repurposed private 2.4 GHz vap (AccessPoint 9, wl0.5 where private 2.4 GHz is wl0.1) while
-# it holds the private role
 if [ "$ssid1" == "wl0.1" ] &&
     [ "`dmcli eRT retv Device.WiFi.Repurposed2GVap.Status`" == "true" ]; then
     ssid9="wl0.5"
@@ -157,7 +155,6 @@ if [ -n "$ssid9" ]; then
     echo_t "WIFI_RX_9:$rx9_mb"
     echo_t "WIFI_RXDELTA_9:$rx9d_mb"
 else
-    # out of the role: the next delta starts again, without the hotspot traffic of meanwhile
     rm -f "$logfolder/rx9_0"
 fi
 

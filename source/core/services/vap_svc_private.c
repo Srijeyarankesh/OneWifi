@@ -143,12 +143,9 @@ int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_in
                 "repurposed role: enabled:%d bridge:%s\n", __func__, __LINE__,
                 map->vap_array[i].vap_index, p_tgt_vap_map->vap_array[0].u.bss_info.enabled,
                 p_tgt_vap_map->vap_array[0].bridge_name);
-            // the shared mac filter is staged in the HAL before the repurposed vap starts
             sync_repurposed_vap_acl(map->vap_array[i].vap_index, true);
         }
 
-        // while the security conversion of the repurposed vap feature runs, the vap runs the
-        // converted security and wifidb keeps the configured one
         converted = repurposed_vap_security_resolve(map->vap_array[i].vap_index,
             &p_tgt_vap_map->vap_array[0].u.bss_info.security, &original);
 
@@ -191,7 +188,6 @@ int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_in
         memcpy((unsigned char *)&map->vap_array[i], (unsigned char *)&p_tgt_vap_map->vap_array[0],
                     sizeof(wifi_vap_info_t));
         if (repurposed) {
-            // derived from the private vaps at runtime, it is never persisted
             update_global_cache(p_tgt_vap_map, &rdk_vap_info[i]);
             sync_repurposed_vap_acl(map->vap_array[i].vap_index, true);
             continue;

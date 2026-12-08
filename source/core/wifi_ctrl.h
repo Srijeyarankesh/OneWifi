@@ -96,7 +96,6 @@ extern "C" {
 #define MAX_WIFI_SCHED_CSA_TIMEOUT     (8 * 1000)
 
 #define MAX_HOTSPOT_BLOB_SET_TIMEOUT             100
-/* the repurposed2gvap blob is acknowledged once applied: below its 90 s framework timeout */
 #ifndef MAX_REPURPOSED_VAP_BLOB_APPLY_TIMEOUT
 #define MAX_REPURPOSED_VAP_BLOB_APPLY_TIMEOUT    80
 #endif
@@ -246,8 +245,6 @@ typedef struct hotspot_cfg_sem_param {
     bool cfg_status;
 } hotspot_cfg_sem_param_t;
 
-/* The configured security mode settings of a private vap that the security conversion of the
- * repurposed vap feature changes: what wifidb keeps while the conversion runs */
 typedef struct {
     wifi_security_modes_t mode;
     wifi_encryption_method_t encr;
@@ -310,12 +307,11 @@ typedef struct wifi_ctrl {
     bool                hotspot_client_dhcp_failure_subscribed;
     bool                multiap_sta_enabled;
     int                 multiap_timer_id;
-    bool                repurposed_vap_status; /* Device.WiFi.Repurposed2GVap.Status announced */
-    bool                repurposed_vap_clients_resync; /* role changed: clients after the DML */
-    /* the private vaps run the security conversion; written under the data cache lock */
+    bool                repurposed_vap_status;
+    bool                repurposed_vap_clients_resync;
     bool                repurposed_security_converted;
     repurposed_vap_security_mode_t repurposed_security_original[MAX_VAP];
-    bool                repurposed_request_pending; /* a repurposed2gvap request is being applied */
+    bool                repurposed_request_pending;
     bool                repurposed_request_enable;
 } wifi_ctrl_t;
 

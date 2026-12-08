@@ -2026,7 +2026,6 @@ int start_wifi_ctrl(wifi_ctrl_t *ctrl)
     init_wifi_mld_groups();
 #endif
 
-    /* Derive the repurposed VAP from the settled private VAPs before the services start them. */
     init_repurposed_vap_config();
 
     start_wifi_services();
@@ -3395,7 +3394,6 @@ UINT getApFromRadioIndex(UINT radioIndex, char* vap_prefix)
     return 0;
 }
 
-/* Secure 2.4 GHz hotspot VAP that can be repurposed into the private network, -1 if none */
 int getRepurposeTargetVapIndex(void)
 {
     return convert_vap_name_to_index(&(get_wifimgr_obj())->hal_cap.wifi_prop,
@@ -3409,7 +3407,6 @@ bool isVapRepurposeTarget(unsigned int vap_index)
     return (target >= 0) && (vap_index == (unsigned int)target);
 }
 
-/* The repurposed role is held only in the runtime cache, it is never persisted. */
 bool isVapRepurposed(unsigned int vap_index)
 {
     wifi_vap_info_t *vap;

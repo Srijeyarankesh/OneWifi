@@ -4192,9 +4192,6 @@ webconfig_error_t decode_mac_object(rdk_wifi_vap_info_t *rdk_vap_info, cJSON *ob
     return webconfig_error_none;
 }
 
-/* "Repurposed2GVap": { "Enabled": <boolean> } of the private subdoc and of the cloud private
- * blob. The object and its Enabled are optional, absent they keep the current setting. Enabled is
- * a boolean, as the Enable of the private VAPs. */
 webconfig_error_t decode_repurposed_vap_object(const cJSON *json, webconfig_repurposed_vap_t *config)
 {
     const cJSON *obj, *param;

@@ -188,7 +188,6 @@ int get_partner_id_Rdkb(char *partner_id)
     return ((getPartnerId(partner_id) == RDKB_CCSP_SUCCESS) ? RETURN_OK : RETURN_ERR);
 }
 
-/* Deleting a record that does not exist succeeds as well. */
 int psm_del_value_Rdkb(char *recName)
 {
     int retPsmDel;

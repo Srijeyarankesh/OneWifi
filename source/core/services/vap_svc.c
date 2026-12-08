@@ -156,8 +156,6 @@ int update_acl_entries(wifi_vap_info_map_t *tgt_vap_map)
     return RETURN_OK;
 }
 
-/* The repurposed VAP shares the MAC filter of the private VAP on its radio. Its own map
- * mirrors that list so that both VAPs are published alike; it is never persisted. */
 int sync_repurposed_vap_acl(unsigned int vap_index, bool apply_to_hal)
 {
     rdk_wifi_vap_info_t *vap_info, *private_vap_info;
@@ -180,7 +178,6 @@ int sync_repurposed_vap_acl(unsigned int vap_index, bool apply_to_hal)
         return RETURN_ERR;
     }
 
-    // remove the entries which are not in the private vap
     acl_entry = hash_map_get_first(vap_info->acl_map);
     while (acl_entry != NULL) {
         to_mac_str(acl_entry->mac, mac_str);
@@ -202,7 +199,6 @@ int sync_repurposed_vap_acl(unsigned int vap_index, bool apply_to_hal)
         free(hash_map_remove(vap_info->acl_map, mac_str));
     }
 
-    // add the entries of the private vap
     private_acl_entry = hash_map_get_first(private_vap_info->acl_map);
     while (private_acl_entry != NULL) {
         to_mac_str(private_acl_entry->mac, mac_str);
@@ -406,7 +402,6 @@ int vap_svc_start_stop(vap_svc_t *svc, unsigned int radio_index, bool enable)
             continue;
         }
 
-        // the repurposed vap is created alone, its failure must not affect the vaps above
         memset(tgt_vap_map, 0, sizeof(wifi_vap_info_map_t));
         memcpy(&tgt_vap_map->vap_array[0], &vap_map->vap_array[repurposed_j], sizeof(wifi_vap_info_t));
         memcpy(&tgt_rdk_vaps[0], &rdk_vaps[repurposed_j], sizeof(rdk_wifi_vap_info_t));
@@ -423,7 +418,6 @@ int vap_svc_start_stop(vap_svc_t *svc, unsigned int radio_index, bool enable)
         if (wifi_hal_createVAP(i, tgt_vap_map) != RETURN_OK) {
             wifi_util_error_print(WIFI_CTRL, "%s:%d: repurposed vap create failure: vap_index:%d\n",
                 __func__, __LINE__, tgt_vap_map->vap_array[0].vap_index);
-            // fall back to the persisted hotspot configuration
             if (enable) {
                 wifidb_reload_wifi_vap_config(tgt_vap_map->vap_array[0].vap_name);
                 sync_repurposed_vap_bridge_members(false);

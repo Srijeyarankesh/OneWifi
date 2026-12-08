@@ -159,7 +159,6 @@ int lq_ipc_send(uint32_t msg_type, const void *entries,
         return -1;
     }
 
-    /* Filter: only forward events for private network VAPs (private_ssid*, a repurposed VAP) */
     if (msg_type !=  LQ_IPC_MSG_REGISTER_STA && msg_type !=  LQ_IPC_MSG_UNREGISTER_STA 
      && msg_type !=  LQ_IPC_MSG_REINIT_METRICS ) {
         if (entry_size == sizeof(stats_arg_t) && count > 0 ) {

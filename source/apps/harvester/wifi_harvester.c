@@ -540,7 +540,6 @@ void upload_single_client_msmt_data(sta_data_t *sta_info)
     avro_value_get_by_name(&optional, "channel_noise_floor_2_4ghz", &drField, NULL);
     avro_value_set_branch(&drField, 1, &optional);
 
-    // a client of the repurposed vap is on the 2.4 GHz radio, like a private 2.4 GHz vap client
     if(((g_harvester_module.inst_msmt.ap_index+1) == 1) || //Noise floor for vAP index 1 (2.4GHz)
         isVapRepurposed(g_harvester_module.inst_msmt.ap_index))
     {

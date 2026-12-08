@@ -589,9 +589,6 @@ int webconfig_analyze_pending_states(wifi_ctrl_t *ctrl)
         case ctrl_webconfig_state_vap_all_cfg_rsp_pending:
             type = webconfig_subdoc_type_dml;
             webconfig_send_dml_subdoc_status(ctrl);
-            // the repurposed vap took or left its role: OVSM translates its clients by the view
-            // of the DML subdoc just published, so the full list follows, also of clients that
-            // associated before it
             if (ctrl->repurposed_vap_clients_resync) {
                 ctrl->repurposed_vap_clients_resync = false;
                 wifi_util_dbg_print(WIFI_CTRL, "%s:%d: full client list after the DML subdoc of a "
@@ -859,10 +856,6 @@ bool is_force_apply_true(rdk_wifi_vap_info_t *rdk_vap_info) {
     return false;
 }
 
-/* Security conversion of the repurposed vap feature (PRD 4.1.12): while the repurposed vap holds
- * its role, a private 2.4 or 5 GHz vap configured with WPA2-Personal runs WPA3-Personal-Transition.
- * Every other mode, and the 6 GHz vap, runs as configured. wifidb keeps the configured security,
- * so a disable, or an image without the feature after a downgrade, finds it unchanged. */
 static bool is_repurposed_security_vap(unsigned int vap_index)
 {
     wifi_radio_operationParam_t *radio_params;
@@ -907,21 +900,12 @@ static void repurposed_security_mode_set(wifi_vap_security_t *sec,
     sec->wpa3_transition_disable = mode->wpa3_transition_disable;
 }
 
-/* The vap is a private 2.4/5 GHz vap whose configured security, recorded when the conversion
- * started, is the one the conversion changes (WPA2-Personal). Only such a vap has a personal key,
- * so only its u.key is ever written from the recorded settings. */
 static bool is_repurposed_security_converted_vap(const wifi_ctrl_t *ctrl, unsigned int vap_index)
 {
     return is_repurposed_security_vap(vap_index) &&
         (ctrl->repurposed_security_original[vap_index].mode == wifi_security_mode_wpa2_personal);
 }
 
-/* Resolve the security received for a private vap while the conversion runs. sec becomes the
- * security to apply and original, when not NULL, the configured security to keep in wifidb.
- * WPA3-Personal-Transition received for a vap configured with WPA2-Personal is the conversion
- * coming back (from the cache, OVSM or an encoded request): the configured security is kept. Any
- * other security is a new configured one, as the cloud or the RSN override RFC sets it. Returns
- * false, with sec unchanged, when the conversion does not apply to the vap. */
 bool repurposed_vap_security_resolve(unsigned int vap_index, wifi_vap_security_t *sec,
     wifi_vap_security_t *original)
 {
@@ -941,10 +925,6 @@ bool repurposed_vap_security_resolve(unsigned int vap_index, wifi_vap_security_t
     return true;
 }
 
-/* A private vap was applied with the security resolved by repurposed_vap_security_resolve():
- * original, the configured security, is in wifidb and is recorded; applied is the security that
- * runs and goes to the cache, also for a caller that does not update the cache itself (the RSN
- * override RFC). */
 void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_security_t *original,
     const wifi_vap_security_t *applied)
 {
@@ -961,8 +941,6 @@ void repurposed_vap_security_saved(unsigned int vap_index, const wifi_vap_securi
     pthread_mutex_unlock(&mgr->data_cache_lock);
 }
 
-/* The security of a private vap read back from wifidb into the cache is the configured one: the
- * cache gets the security that runs. Called with the data cache lock held. */
 void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_security_t *sec)
 {
     wifi_ctrl_t *ctrl = (wifi_ctrl_t *)get_wifictrl_obj();
@@ -972,9 +950,6 @@ void repurposed_vap_security_cache_convert(unsigned int vap_index, wifi_vap_secu
     }
 }
 
-/* While the feature is enabled, the security mode settings of the private vaps cannot be changed
- * through TR-181: the cloud manages them, and a disable restores the configured ones. Those of the
- * vap holding the repurposed role follow its security mode (repurposed_vap_security_mode_set()). */
 bool repurposed_vap_security_locked(unsigned int vap_index)
 {
     return (getRepurposeTargetVapIndex() >= 0) &&
@@ -982,11 +957,6 @@ bool repurposed_vap_security_locked(unsigned int vap_index)
         (isVapPrivate(vap_index) || isVapRepurposed(vap_index));
 }
 
-/* A TR-181 set of the security mode of the vap holding the repurposed role (AccessPoint 9) sets
- * the security of the repurposed vap: WPA2-Personal, or WPA3-Personal-Compatibility, the default.
- * On XLE it always runs WPA2-Personal. Any other mode is refused. The control thread applies it
- * (webconfig_hal_repurposed_vap_security_apply()); the choice is kept over a reboot, a disable
- * and a new enable, and a WiFi factory reset clears it. Called from the DML thread. */
 int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode)
 {
     bool wpa2 = (mode == wifi_security_mode_wpa2_personal);
@@ -1020,7 +990,7 @@ int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes
     wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d security %s queued\n", __func__, __LINE__,
         vap_index, wpa2 ? "WPA2-Personal" : "WPA3-Personal-Compatibility");
     return RETURN_OK;
-#endif /* _WNXL11BWL_PRODUCT_REQ_ */
+#endif
 }
 
 int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_data_t *data, char **vap_names, unsigned int size)
@@ -1060,7 +1030,6 @@ int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
             continue;
         }
 
-        // the repurposed vap is configured only from the private vaps
         if (isVapRepurposed(tgt_vap_index)) {
             wifi_util_info_print(WIFI_MGR, "%s:%d: %s is repurposed, configuration rejected\n",
                 __func__, __LINE__, vap_names[i]);
@@ -1139,8 +1108,6 @@ int webconfig_hal_vap_apply_by_name(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
 
         wifi_util_dbg_print(WIFI_CTRL,"%s:%d: Comparing VAP [%s] with [%s]. \n",__func__, __LINE__,mgr_vap_info->vap_name,vap_info->vap_name);
 
-        // while the security conversion runs, a private vap is compared with the security the
-        // private service applies, and is handed to the service as received
         security_resolved = ctrl->repurposed_security_converted &&
             is_repurposed_security_vap(tgt_vap_index);
         if (security_resolved) {
@@ -1968,7 +1935,6 @@ static const wifi_interface_name_idex_map_t *repurposed_vap_if_prop(unsigned int
     return NULL;
 }
 
-/* The PSM l2net instance of a bridge (dmsb.l2net.<n>.Name), -1 if none. */
 static int l2net_instance(wifi_ccsp_desc_t *ccsp, const char *bridge_name)
 {
     char name[64], value[64];
@@ -1984,8 +1950,6 @@ static int l2net_instance(wifi_ccsp_desc_t *ccsp, const char *bridge_name)
     return -1;
 }
 
-/* List the interface in the Wi-Fi members of an l2net instance, or not. Only a change is
- * written; an instance without the record is left alone. */
 static int l2net_set_wifi_member(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname,
     bool member)
 {
@@ -2035,7 +1999,6 @@ static int l2net_set_wifi_member(wifi_ccsp_desc_t *ccsp, int instance, const cha
     return RETURN_OK;
 }
 
-/* Whether a member list names the interface, and whether it names other interfaces. */
 static void l2net_members_check(const char *members, const char *ifname, bool *listed,
     bool *others)
 {
@@ -2053,8 +2016,6 @@ static void l2net_members_check(const char *members, const char *ifname, bool *l
     }
 }
 
-/* Read the Wi-Fi members of an l2net instance. A record that cannot be read is absent when PSM
- * answers for the instance name, else PSM cannot be reached. */
 static int l2net_get_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, char *value,
     unsigned int size, bool *present)
 {
@@ -2075,14 +2036,6 @@ static int l2net_get_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, char *va
     return RETURN_OK;
 }
 
-/* While the target holds the role, the Wi-Fi members record of its hotspot l2net instance is
- * absent: the bridge manager attaches then no Wi-Fi interface to the hotspot bridge. PSM restores
- * the record from the defaults of the running image at every boot, so that any image, an older
- * one after a firmware downgrade as well, finds the target in its hotspot bridge. Only a record
- * that lists nothing but the target is deleted, other members could not be restored. */
-/* The Wi-Fi members record of the hotspot l2net instance was deleted by the role since the start
- * of OneWifi: an absent record is restored only then. At boot PSM has restored it from the image
- * defaults, so an absent record there is the one of an image without it, left as it is. */
 static bool l2net_hotspot_members_released;
 
 static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname)
@@ -2113,11 +2066,6 @@ static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
     return RETURN_OK;
 }
 
-/* Once the target is a hotspot again, the Wi-Fi members record of its hotspot l2net instance
- * lists it, as the PSM defaults do. A record the role deleted is set, and so is an empty one (an
- * earlier version of the role left it empty). A record that lists other interfaces only is an
- * operator setting and is left alone, so is a record absent without the role (an image whose
- * defaults have none). changed tells whether the record was written. */
 static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname,
     bool *changed)
 {
@@ -2146,23 +2094,6 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
     return RETURN_OK;
 }
 
-/*
- * The bridge manager attaches to each bridge the interfaces it expects there and detaches the
- * other ones, on multinet-up and multinet-syncMembers (raised at boot, by the GRE tunnel for the
- * hotspot bridges and by LAN changes for the private bridge). bridgeUtils reads the Wi-Fi
- * interfaces of a bridge from PSM (dmsb.l2net.<n>.Members.OneWiFi), vlan_util_tchxb6.sh has them
- * in the script. PSM is kept safe for every firmware image:
- * - the target is never listed under the private bridge, where an image without the role would
- *   attach the hotspot VAP. The HAL keeps the repurposed VAP in the private bridge itself, it
- *   attaches it again when a sync of that bridge detaches it,
- * - while repurposed, the Wi-Fi members record of the hotspot bridge is absent, so that a sync of
- *   the hotspot bridge cannot take the target. PSM restores the record from the defaults of the
- *   image at every boot. The role is applied only once the record is released,
- * - once a hotspot again, the record is restored before the bridge manager syncs the hotspot
- *   bridge, which it is asked to do when the record was restored.
- * Platforms whose private bridge has no such record are left alone, so that no record the image
- * defaults lack is ever written. repurposed is the role being applied.
- */
 int sync_repurposed_vap_bridge_members(bool repurposed)
 {
     wifi_ccsp_desc_t *ccsp = &get_wificcsp_obj()->desc;
@@ -2217,10 +2148,6 @@ int sync_repurposed_vap_bridge_members(bool repurposed)
     return (ret == RETURN_OK) ? RETURN_OK : RETURN_ERR;
 }
 
-/* Start the security conversion: the configured security of the private vaps is the one in the
- * cache, and is recorded. At boot (convert_cache) the cache, read from wifidb, is converted in
- * place before the services create the vaps; otherwise repurposed_security_apply() applies it.
- * The data cache lock is held, as the wifidb callback reads the state under it. */
 static void repurposed_security_start(wifi_ctrl_t *ctrl, bool convert_cache)
 {
     wifi_mgr_t *mgr = get_wifimgr_obj();
@@ -2256,9 +2183,6 @@ static void repurposed_security_set_converted(wifi_ctrl_t *ctrl, bool converted)
     pthread_mutex_unlock(&mgr->data_cache_lock);
 }
 
-/* Apply again, from the cache, the private vaps configured with WPA2-Personal: with the conversion
- * while it runs, with their configured security otherwise. Whatever started or stopped the
- * conversion, the private vaps are taken as applied by then. */
 static int repurposed_security_apply(wifi_ctrl_t *ctrl)
 {
     webconfig_subdoc_data_t *data;
@@ -2282,7 +2206,6 @@ static int repurposed_security_apply(wifi_ctrl_t *ctrl)
                 (num_vaps >= MAX_VAP)) {
                 continue;
             }
-            // the configured security, which the private service converts while it runs
             repurposed_security_mode_set(&vap_info->u.bss_info.security,
                 &ctrl->repurposed_security_original[vap_info->vap_index]);
             vap_names[num_vaps++] = vap_info->vap_name;
@@ -2295,9 +2218,6 @@ static int repurposed_security_apply(wifi_ctrl_t *ctrl)
     return ret;
 }
 
-/* Stop the security conversion: the private vaps get their configured security back. The vaps
- * not applied still run converted, so the conversion is kept as running and stopped again at the
- * next reconciliation; the recorded configured security is not lost. */
 static int repurposed_security_stop(wifi_ctrl_t *ctrl)
 {
     repurposed_security_set_converted(ctrl, false);
@@ -2310,11 +2230,6 @@ static int repurposed_security_stop(wifi_ctrl_t *ctrl)
     return RETURN_ERR;
 }
 
-/* The private vaps run the security conversion exactly while the repurposed vap holds its role,
- * so that WPA2-only clients always have a network. The conversion starts once the role is taken
- * (the feature enabled, or the role taken again by a reconciliation) and stops once the role is
- * given back to the hotspot (the private vaps cannot be followed any more, or the repurposed vap
- * cannot be created). If the conversion cannot start, the role is given back. */
 static int repurposed_security_follow_role(wifi_ctrl_t *ctrl)
 {
     int vap_index = getRepurposeTargetVapIndex();
@@ -2341,18 +2256,13 @@ static int repurposed_security_follow_role(wifi_ctrl_t *ctrl)
     return RETURN_ERR;
 }
 
-/* Derive the repurposed VAP in the cache at boot. The private service creates it. The bridge
- * membership in PSM is made to match, also when the VAP stays a hotspot. PSM restored the
- * hotspot membership at boot, it is released again before the VAP is created. */
 int init_repurposed_vap_config(void)
 {
     wifi_mgr_t *mgr = get_wifimgr_obj();
     int vap_index = getRepurposeTargetVapIndex();
     wifi_vap_info_t vap_info;
 
-    // the feature state at boot is announced by the Status getter, its changes by the event
     mgr->ctrl.repurposed_vap_status = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
-    // a start of OneWifi: no record released by the role yet
     l2net_hotspot_members_released = false;
 
     if ((vap_index < 0) || (get_wifi_db_rfc_parameters()->repurposed_vap_enable == false)) {
@@ -2362,7 +2272,6 @@ int init_repurposed_vap_config(void)
         return RETURN_OK;
     }
 
-    // the private vaps run as configured unless the vap takes the role, as at any reconciliation
     if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
             get_wifi_db_rfc_parameters()->repurposed_vap_wpa2, &vap_info) !=
         webconfig_error_none) {
@@ -2384,7 +2293,6 @@ int init_repurposed_vap_config(void)
     pthread_mutex_unlock(&mgr->data_cache_lock);
     sync_repurposed_vap_acl(vap_index, false);
 
-    // the vap holds the role: the private vaps run the security conversion
     repurposed_security_start(&mgr->ctrl, true);
 
     wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d repurposed into the private network\n",
@@ -2392,7 +2300,6 @@ int init_repurposed_vap_config(void)
     return RETURN_OK;
 }
 
-/* Restore the persisted hotspot configuration and let the public service apply it. */
 static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index)
 {
     wifi_vap_info_map_t *map;
@@ -2415,7 +2322,6 @@ static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index
     memcpy(&map->vap_array[0], get_wifidb_vap_parameters(vap_index), sizeof(wifi_vap_info_t));
     memcpy(&rdk_vap_info, get_wifidb_rdk_vap_info(vap_index), sizeof(rdk_vap_info));
 
-    // hotspot vaps run only while the tunnel is up
     bus_get_vap_init_parameter(WIFI_DEVICE_TUNNEL_STATUS, &tunnel_status);
     map->vap_array[0].u.bss_info.enabled = (tunnel_status == DEVICE_TUNNEL_UP) &&
         get_wifi_db_rfc_parameters()->hotspot_secure_2g_last_enabled;
@@ -2432,15 +2338,10 @@ static int webconfig_hal_repurposed_vap_restore(wifi_ctrl_t *ctrl, int vap_index
         wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d hotspot restored\n", __func__,
             __LINE__, vap_index);
     }
-    // the hotspot membership comes back once the vap left the private bridge
     sync_repurposed_vap_bridge_members(false);
     return ret;
 }
 
-/* Bring the repurposed VAP to the requested state. Enabled, it is the given configuration or,
- * without one, the configuration derived from the cached private VAPs. It is applied by the
- * private service and nothing of it is persisted, unchanged only when forced. Disabled, it is the
- * hotspot VAP again. */
 static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_info_t *vap_config,
     bool force)
 {
@@ -2481,7 +2382,6 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d cannot be derived from the private "
             "vaps\n", __func__, __LINE__, vap_index);
         free(map);
-        // a repurposed vap cannot follow the private configuration anymore
         if (repurposed) {
             webconfig_hal_repurposed_vap_restore(ctrl, vap_index);
         }
@@ -2496,7 +2396,6 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
         return RETURN_OK;
     }
 
-    // no bridge manager may take the vap out of the private bridge once it holds the role
     if (sync_repurposed_vap_bridge_members(true) != RETURN_OK) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d bridge membership not released\n",
             __func__, __LINE__, vap_index);
@@ -2512,15 +2411,12 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     ret = svc->update_fn(svc, map->vap_array[0].radio_index, map, &rdk_vap_info);
     free(map);
     if (ret != RETURN_OK) {
-        // do not leave the vap down, it serves as hotspot until the next attempt
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d not repurposed, restoring hotspot\n",
             __func__, __LINE__, vap_index);
         webconfig_hal_repurposed_vap_restore(ctrl, vap_index);
     } else {
         wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d applied by the private service\n",
             __func__, __LINE__, vap_index);
-        // the vap changed: published again (DML subdoc), as the private vaps are after a change,
-        // so that its OVSDB rows and DML view follow it also when it keeps the role
         ctrl->webconfig_state |= ctrl_webconfig_state_vap_all_cfg_rsp_pending;
     }
     return ret;
@@ -2532,31 +2428,22 @@ int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,
     return repurposed_vap_apply(ctrl, enable, vap_config, false);
 }
 
-/* After the repurposed vap was applied, from a state where it held the role (applied) or not: the
- * hotspot bridge membership matches its role, and a role change publishes the views of the vap and
- * of its clients again. */
 static void repurposed_vap_role_settle(wifi_ctrl_t *ctrl, int vap_index, bool applied)
 {
     bool repurposed = (vap_index >= 0) && isVapRepurposed(vap_index);
 
-    // while repurposed, a hotspot membership that came back is released again
     if (repurposed || (applied != repurposed)) {
         sync_repurposed_vap_bridge_members(repurposed);
     }
     if (applied != repurposed) {
         wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d repurposed status %d -> %d\n",
             __func__, __LINE__, vap_index, applied, repurposed);
-        // the mac filter and dml views of the vap changed, and so the view of its clients
         ctrl->webconfig_state |= (ctrl_webconfig_state_macfilter_cfg_rsp_pending |
             ctrl_webconfig_state_vap_all_cfg_rsp_pending);
         ctrl->repurposed_vap_clients_resync = true;
     }
 }
 
-/* Device.WiFi.AccessPoint.<n>.ForceApply of the repurposed vap, as the self-heal sets it for a
- * private vap found down: the vap is created again from the private vaps, also when unchanged. The
- * hotspot path of a ForceApply cannot apply it, as it is configured from the private vaps only. If
- * it cannot be created, it is the hotspot vap again and the security conversion stops. */
 int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
 {
     int vap_index = getRepurposeTargetVapIndex();
@@ -2575,10 +2462,6 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl)
     return ret;
 }
 
-/* The security mode of the repurposed vap set through TR-181 (repurposed_vap_security_mode_set()):
- * the vap holding the role is created again with it, and the choice is persisted once applied; if
- * that fails, the previous one is kept. Without the role, the choice is only kept, for the next
- * enable. */
 int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2)
 {
     wifi_rfc_dml_parameters_t *rfc_param = get_wifi_db_rfc_parameters();
@@ -2601,9 +2484,6 @@ int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2)
     return RETURN_OK;
 }
 
-/* The feature turned off: the private vaps get their configured security back, then the target is
- * the hotspot vap again. If either fails, the feature stays enabled as it was: the role is taken
- * again and every private vap runs the security conversion again. */
 static int repurposed_vap_disable(wifi_ctrl_t *ctrl)
 {
     int vap_index = getRepurposeTargetVapIndex();
@@ -2618,11 +2498,9 @@ static int repurposed_vap_disable(wifi_ctrl_t *ctrl)
         (webconfig_hal_repurposed_vap_apply(ctrl, true, NULL) != RETURN_OK)) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: vap_index:%d role not taken again\n", __func__,
             __LINE__, vap_index);
-        // without the role, the private vaps keep their configured security
         repurposed_security_follow_role(ctrl);
         return RETURN_ERR;
     }
-    // the configured security recorded when the conversion started is kept
     repurposed_security_set_converted(ctrl, true);
     if (repurposed_security_apply(ctrl) != RETURN_OK) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: security conversion of the private vaps not "
@@ -2631,10 +2509,6 @@ static int repurposed_vap_disable(wifi_ctrl_t *ctrl)
     return RETURN_ERR;
 }
 
-/* Apply the repurposed vap request of decoded data. Without a request, the repurposed vap follows
- * the applied private vaps. The security conversion of the private vaps follows the role of the
- * repurposed vap; a request that turns the feature on or off is applied with it, all or nothing,
- * and the RFC is persisted only once both are applied. */
 static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     webconfig_subdoc_decoded_data_t *data)
 {
@@ -2645,7 +2519,6 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     bool applied;
     int ret;
 
-    // the feature off and nothing of it left (request, role, conversion): as before the feature
     if ((data->repurposed_vap == webconfig_repurposed_vap_unchanged) && !enable &&
         !ctrl->repurposed_security_converted && ((vap_index < 0) || !isVapRepurposed(vap_index))) {
         return RETURN_OK;
@@ -2655,7 +2528,6 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     } else if (vap_index < 0) {
         return RETURN_OK;
     }
-    // an enable request carries the repurposed vap configuration
     if ((data->repurposed_vap == webconfig_repurposed_vap_enable) && (vap_index >= 0)) {
         vap_config = &data->radios[getRadioIndexFromAp(vap_index)].vaps.vap_map.vap_array[
             convert_vap_index_to_vap_array_index(&data->hal_cap.wifi_prop, vap_index)];
@@ -2668,7 +2540,6 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
         ret = repurposed_vap_disable(ctrl);
     } else {
         ret = webconfig_hal_repurposed_vap_apply(ctrl, enable, vap_config);
-        // started by an enable or a role taken again, stopped by a role given back
         if (repurposed_security_follow_role(ctrl) != RETURN_OK) {
             ret = RETURN_ERR;
         }
@@ -2676,7 +2547,6 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     if (ret != RETURN_OK) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: repurposed vap %s failed\n", __func__, __LINE__,
             enable ? "enable" : "disable");
-        // a reconciliation is retried on the next private change, the request is rejected
         ret = (data->repurposed_vap == webconfig_repurposed_vap_unchanged) ? RETURN_OK : RETURN_ERR;
     } else if (enable != rfc_param->repurposed_vap_enable) {
         wifi_util_dbg_print(WIFI_CTRL, "%s:%d: persisting the RFC as %d\n", __func__, __LINE__,
@@ -2690,14 +2560,10 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
     }
 
     repurposed_vap_role_settle(ctrl, vap_index, applied);
-    // also a feature reset elsewhere (WiFi factory reset of the DML) is announced from here
     publish_repurposed_vap_status(ctrl);
     return ret;
 }
 
-/* Device.WiFi.Repurposed2GVap.Status announces the feature state (the RFC): published once a
- * change of it is applied, whatever changed it, so that other components can act on it. A
- * failed publication is retried on the next call. */
 int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
 {
     bool enabled = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
@@ -2714,9 +2580,6 @@ int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
     return RETURN_OK;
 }
 
-/* Report the result of the repurposed2gvap request that data carries to the exec handler of its
- * subdoc, which waits for it to acknowledge the blob. Returns true when data carries that request:
- * acknowledged or refused to the cloud, it is never queued again. */
 static bool repurposed_vap_request_report(wifi_ctrl_t *ctrl,
     const webconfig_subdoc_decoded_data_t *data, bool applied)
 {
@@ -2751,8 +2614,6 @@ int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
             num_vaps++;
         }
     }
-    // the feature was reset elsewhere (WiFi factory reset of the DML): the private vaps of the
-    // subdoc are the configuration, applied as received
     if (ctrl->repurposed_security_converted &&
         !get_wifi_db_rfc_parameters()->repurposed_vap_enable) {
         wifi_util_info_print(WIFI_CTRL, "%s:%d: feature reset, security conversion stopped\n",
@@ -2763,15 +2624,10 @@ int webconfig_hal_private_vap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_
     update_mld_groups(data, vap_names, num_vaps, WIFI_MGR);
 #endif // CONFIG_IEEE80211BE
     if (webconfig_hal_vap_apply_by_name(ctrl, data, vap_names, num_vaps) != RETURN_OK) {
-        // a request of the repurposed2gvap subdoc is refused to the cloud, so it is not queued
-        // again with its subdoc (encoded from the cache, nothing else of it is lost)
         return repurposed_vap_request_report(ctrl, data, false) ? RETURN_OK : RETURN_ERR;
     }
 
-    // the repurposed vap request, or the applied private vaps it follows
     if (webconfig_hal_repurposed_vap_request_apply(ctrl, data) != RETURN_OK) {
-        // the failed request is undone. A request of the repurposed2gvap subdoc is refused to the
-        // cloud, and a failed enable is retried with the next request: neither is queued again
         if (repurposed_vap_request_report(ctrl, data, false)) {
             return RETURN_OK;
         }
@@ -2983,7 +2839,6 @@ int webconfig_hal_multivap_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_dat
         return RETURN_ERR;
     }
 
-    // the repurposed vap follows the applied private vaps
     return webconfig_hal_repurposed_vap_request_apply(ctrl, data);
 }
 
@@ -3033,9 +2888,6 @@ void webconfig_free_decoded_acl_maps(webconfig_subdoc_decoded_data_t *decoded)
     }
 }
 
-/* The repurposed vap mirrors the MAC filter of the private vap on its radio. Entries added to
- * or removed from the repurposed vap list are applied to the private vap list, so that both
- * stay the same and only the private vap entries are persisted. */
 static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *data)
 {
     wifi_mgr_t *mgr = get_wifimgr_obj();
@@ -3064,7 +2916,6 @@ static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *da
         return RETURN_OK;
     }
 
-    // the private list is edited on its own copy
     if ((new_private->acl_map == current_private->acl_map) || (new_private->acl_map == NULL)) {
         if ((acl_map = hash_map_create()) == NULL) {
             return RETURN_ERR;
@@ -3084,7 +2935,6 @@ static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *da
         new_private->acl_map = acl_map;
     }
 
-    // removed from the repurposed vap list
     acl_entry = (current_config->acl_map == NULL) ? NULL : hash_map_get_first(current_config->acl_map);
     while (acl_entry != NULL) {
         to_mac_str(acl_entry->mac, mac_str);
@@ -3097,7 +2947,6 @@ static int webconfig_repurposed_vap_acl_fold(webconfig_subdoc_decoded_data_t *da
         acl_entry = hash_map_get_next(current_config->acl_map, acl_entry);
     }
 
-    // added to or renamed in the repurposed vap list
     acl_entry = (new_config->acl_map == NULL) ? NULL : hash_map_get_first(new_config->acl_map);
     while (acl_entry != NULL) {
         to_mac_str(acl_entry->mac, mac_str);
@@ -3161,7 +3010,6 @@ int webconfig_hal_mac_filter_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_d
                 continue;
             }
 
-            // the repurposed vap list was folded into the private vap list
             if (isVapRepurposed(current_config->vap_index)) {
                 continue;
             }
@@ -3259,7 +3107,6 @@ int webconfig_hal_mac_filter_apply(wifi_ctrl_t *ctrl, webconfig_subdoc_decoded_d
         }
     }
 
-    // the repurposed vap follows the private vap list
     repurposed_vap_index = getRepurposeTargetVapIndex();
     if ((repurposed_vap_index >= 0) && isVapRepurposed(repurposed_vap_index) &&
         (sync_repurposed_vap_acl(repurposed_vap_index, true) != RETURN_OK)) {

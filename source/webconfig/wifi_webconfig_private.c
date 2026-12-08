@@ -59,21 +59,13 @@ static bool is_personal_security_mode(wifi_security_modes_t mode)
         (mode == wifi_security_mode_wpa3_transition) || (mode == wifi_security_mode_wpa3_compatibility);
 }
 
-/* For tests only: the SSID of the repurposed VAP is the first line of
- * WIFI_REPURPOSED_VAP_TEST_SSID_FILE when that file exists, so that a test client can tell it from
- * the private 2.4 GHz VAP. The file is in /tmp: a reboot ends the test. It applies on the next
- * derivation, Device.WiFi.Repurposed2GVap.Enable set to true again or a change of the private VAPs.
- * A line that is not a valid SSID is ignored. */
 static void apply_repurposed_vap_test_ssid(wifi_vap_info_t *vap_info)
 {
-    // room for a line one character too long to be stored, which is then rejected, not truncated
     char ssid[sizeof(vap_info->u.bss_info.ssid) + 2] = { 0 };
     struct stat st;
     FILE *fp = NULL;
     int fd;
 
-    // anyone can write in /tmp: no symbolic link is followed, a FIFO does not block, and only a
-    // regular file of this user that only it can write is read
     fd = open(WIFI_REPURPOSED_VAP_TEST_SSID_FILE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         return;
@@ -103,18 +95,6 @@ static void apply_repurposed_vap_test_ssid(wifi_vap_info_t *vap_info)
     snprintf(vap_info->u.bss_info.ssid, sizeof(vap_info->u.bss_info.ssid), "%s", ssid);
 }
 
-/* The repurposed VAP has every setting of the private 2.4 GHz VAP (its whole BSS configuration,
- * bridge and, see sync_repurposed_vap_acl(), MAC filter), with these exceptions only:
- * - its identity stays the one of the target VAP (index, name, radio, BSSID),
- * - the security mode is WPA3-Personal-Compatibility with the WPA3 mode encryption, or
- *   WPA2-Personal when wpa2 is set (always on XLE),
- * - when the private 2.4 GHz VAP is open, the SSID and passphrase of the private 5 GHz, else
- *   6 GHz, VAP (PRD 4.1.13),
- * - MLO and steering (BSS transition) are off,
- * - WPS is the one of the private 2.4 GHz VAP, run by hostapd in the sessions of the private VAPs;
- *   it is off when the passphrase comes from another VAP, and without FEATURE_SUPPORT_WPS,
- * - for tests only, the SSID of the test file (apply_repurposed_vap_test_ssid()).
- * Where OneWifi tells VAP types apart at runtime, isVapPrivateNetwork() includes it. */
 webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_prop,
     rdk_wifi_radio_t *radios, bool wpa2, wifi_vap_info_t *vap_info)
 {
@@ -141,7 +121,6 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
 
     key_source = source;
     if (source->u.bss_info.security.mode == wifi_security_mode_none) {
-        // open private 2.4 GHz vap: SSID and passphrase of the private 5 GHz, else 6 GHz, vap
         key_source = NULL;
         for (pass = 0; (pass < 2) && (key_source == NULL); pass++) {
             for (i = 0; (i < wifi_prop->numRadios) && (key_source == NULL); i++) {
@@ -163,7 +142,6 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
             __LINE__);
         return webconfig_error_decode;
     }
-    // SAE needs a passphrase, a raw 64 hex digit PSK cannot be used
     key_len = strnlen(key_source->u.bss_info.security.u.key.key,
         sizeof(key_source->u.bss_info.security.u.key.key));
     if ((key_len < 8) || (key_len > 63)) {
@@ -172,7 +150,6 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
         return webconfig_error_decode;
     }
 
-    // the vap identity is kept, all the other settings are the private ones
     memcpy(vap_info, target, sizeof(wifi_vap_info_t));
     memcpy(&vap_info->u.bss_info, &source->u.bss_info, sizeof(wifi_front_haul_bss_t));
     memcpy(vap_info->u.bss_info.bssid, target->u.bss_info.bssid, sizeof(vap_info->u.bss_info.bssid));
@@ -193,21 +170,18 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
             key_source->u.bss_info.security.u.key.key);
     }
 #if defined(_WNXL11BWL_PRODUCT_REQ_)
-    // XLE: WPA2-Personal
     wpa2 = true;
-#endif /* _WNXL11BWL_PRODUCT_REQ_ */
+#endif
     if (wpa2) {
         security->encr = wifi_encryption_aes;
         security->mode = wifi_security_mode_wpa2_personal;
         security->u.key.type = wifi_security_key_type_psk;
     } else {
-        // the encryption of the WPA3 modes, independent of the private vap encryption which the
-        // security migration of the private vaps changes
 #ifdef CONFIG_IEEE80211BE
         security->encr = wifi_encryption_aes_gcmp256;
 #else
         security->encr = wifi_encryption_aes;
-#endif /* CONFIG_IEEE80211BE */
+#endif
         security->mode = wifi_security_mode_wpa3_compatibility;
         security->u.key.type = wifi_security_key_type_psk_sae;
     }
@@ -215,14 +189,12 @@ webconfig_error_t derive_repurposed_vap_config(wifi_platform_property_t *wifi_pr
     security->wpa3_transition_disable = false;
 
 #ifdef FEATURE_SUPPORT_WPS
-    // the wps of the private 2.4 GHz vap, which hostapd runs as one wps device with the private
-    // vaps; off when the passphrase is not the one of the private 2.4 GHz vap
     if (key_source != source) {
         memset(&vap_info->u.bss_info.wps, 0, sizeof(vap_info->u.bss_info.wps));
     }
 #else
     memset(&vap_info->u.bss_info.wps, 0, sizeof(vap_info->u.bss_info.wps));
-#endif /* FEATURE_SUPPORT_WPS */
+#endif
     vap_info->u.bss_info.wpsPushButton = 0;
     vap_info->u.bss_info.bssTransitionActivated = false;
     memset(&vap_info->u.bss_info.mld_info, 0, sizeof(vap_info->u.bss_info.mld_info));
@@ -336,7 +308,6 @@ webconfig_error_t encode_private_subdoc(webconfig_t *config, webconfig_subdoc_da
         }
     }
 
-    // encode repurposed vap request, enabled it is derived from the private vaps above
     if (params->repurposed_vap == webconfig_repurposed_vap_enable) {
         if (derive_repurposed_vap_config(&params->hal_cap.wifi_prop, params->radios,
                 params->repurposed_vap_wpa2, &repurposed_vap) != webconfig_error_none) {
@@ -507,7 +478,6 @@ webconfig_error_t decode_private_subdoc(webconfig_t *config, webconfig_subdoc_da
         }
     }
 
-    // decode repurposed vap request, an enable request carries the repurposed vap configuration
     if (decode_repurposed_vap_object(json, &params->repurposed_vap) != webconfig_error_none) {
         cJSON_Delete(json);
         return webconfig_error_decode;
@@ -542,7 +512,6 @@ webconfig_error_t decode_private_subdoc(webconfig_t *config, webconfig_subdoc_da
             return webconfig_error_decode;
         }
 #ifdef FEATURE_SUPPORT_WPS
-        // the wps methods and pin of the private 2.4 GHz vap (encode_repurposed_vap_object())
         obj = cJSON_GetObjectItem(obj_vap, "WpsConfigMethodsEnabled");
         if (cJSON_IsNumber(obj)) {
             vap_info->u.bss_info.wps.methods = obj->valuedouble;
@@ -552,7 +521,7 @@ webconfig_error_t decode_private_subdoc(webconfig_t *config, webconfig_subdoc_da
             snprintf(vap_info->u.bss_info.wps.pin, sizeof(vap_info->u.bss_info.wps.pin), "%s",
                 obj->valuestring);
         }
-#endif /* FEATURE_SUPPORT_WPS */
+#endif
         wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: vap_index:%d %s decoded: enabled:%d bridge:%s "
             "security mode:%d\n", __func__, __LINE__, vap_info->vap_index, vap_info->vap_name,
             vap_info->u.bss_info.enabled, vap_info->bridge_name,

@@ -930,8 +930,6 @@ void callback_Wifi_Security_Config(ovsdb_update_monitor_t *mon,
                 new_rec->eap_identity_req_retries,new_rec->eap_req_timeout,new_rec->eap_req_retries,new_rec->disable_pmksa_caching,
                 new_rec->max_auth_attempts,new_rec->blacklist_table_timeout,new_rec->identity_req_retry_interval,new_rec->server_retries,
                 new_rec->das_ip,new_rec->das_port,new_rec->wpa3_transition_disable,new_rec->security_mode_new,new_rec->encryption_method_new);
-        // wifidb keeps the configured security of a private vap that runs the conversion of the
-        // repurposed vap feature
         repurposed_vap_security_cache_convert(i, l_security_cfg);
 
         pthread_mutex_unlock(&g_wifidb->data_cache_lock);
@@ -2632,7 +2630,6 @@ int wifidb_update_wifi_vap_config(int radio_index, wifi_vap_info_map_t *config,
     wifi_util_dbg_print(WIFI_DB,"%s:%d:VAP Config update for radio index=%d No of Vaps=%d\n",__func__, __LINE__,radio_index,config->num_vaps);
     for(i=0;i<config->num_vaps;i++)
     {
-        // a repurposed vap configuration is derived at runtime, it is never persisted
         if (strcmp(config->vap_array[i].repurposed_vap_name, WIFI_REPURPOSED_PRIVATE_2G_NAME) == 0) {
             wifi_util_dbg_print(WIFI_DB, "%s:%d: %s holds the repurposed role, not persisted\n",
                 __func__, __LINE__, config->vap_array[i].vap_name);
@@ -2901,7 +2898,6 @@ void wifidb_reset_macfilter_hashmap()
     return;
 }
  
-/* Load the MAC filter entries of all VAPs, or only of vap_name when it is not NULL. */
 static void wifidb_load_wifi_macfilter_config(const char *vap_name)
 {
     struct schema_Wifi_MacFilter_Config *pcfg, *pcfg_list;
@@ -7056,14 +7052,6 @@ int wifidb_get_wifi_vap_info(char *vap_name, wifi_vap_info_t *config,
     return RETURN_OK;
 }
 
-/************************************************************************************
- ************************************************************************************
-  Function    : wifidb_reload_wifi_vap_config
-  Parameter   : vap_name     - Name of vap
-  Description : Replace the cached configuration and MAC filter of an AP vap with the
-                persisted ones. The runtime identity (bssid) of the vap is kept.
- *************************************************************************************
-**************************************************************************************/
 int wifidb_reload_wifi_vap_config(char *vap_name)
 {
     wifi_mgr_t *g_wifidb = get_wifimgr_obj();

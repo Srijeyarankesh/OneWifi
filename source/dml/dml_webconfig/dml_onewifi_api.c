@@ -2057,7 +2057,6 @@ bool wifi_factory_reset(bool factory_reset_all_vaps)
 
         //clearing wpa3_personal_compatibility mode after wifi restore
         rfc_param->wpa3_compatibility_enable = FALSE;
-        //the repurposed vap is disabled by default, the private subdoc below restores the hotspot vap
         wifi_util_info_print(WIFI_DMCLI, "%s:%d: wifi factory reset: repurposed vap rfc %d -> 0, "
             "wpa2 %d -> 0\n", __func__, __LINE__, rfc_param->repurposed_vap_enable,
             rfc_param->repurposed_vap_wpa2);

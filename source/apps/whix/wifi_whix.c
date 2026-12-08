@@ -724,7 +724,6 @@ static void get_device_flag(char flag[], int size, char *list_name)
         flag[1] = 1;
     }
 
-    // The repurposed VAP is a private VAP: it is listed when the private VAP of its radio is
     target = getRepurposeTargetVapIndex();
     if ((target >= 0) && (target < size) && isVapRepurposed(target)) {
         private_index = getPrivateApFromRadioIndex(getRadioIndexFromAp(target));

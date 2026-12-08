@@ -31,7 +31,6 @@
 
 bool vap_svc_is_public(unsigned int vap_index)
 {
-    // a repurposed hotspot vap belongs to the private network
     return (isVapHotspot(vap_index) && !isVapRepurposed(vap_index)) ? true : false;
 }
 
@@ -168,7 +167,6 @@ int vap_svc_public_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_inf
 
     ctrl = &mgr->ctrl;
 
-    // hotspot configuration is rejected for a repurposed vap
     for (i = 0; i < map->num_vaps; i++) {
         if (isVapRepurposed(map->vap_array[i].vap_index)) {
             wifi_util_info_print(WIFI_CTRL, "%s:%d: vap_index:%d is repurposed, hotspot "

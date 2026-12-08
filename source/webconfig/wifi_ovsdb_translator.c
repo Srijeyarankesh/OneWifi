@@ -62,19 +62,14 @@ const char* security_config_find_by_key(const struct schema_Wifi_VIF_Config *vco
 webconfig_error_t translate_ovsdb_to_vap_info_radius_settings(const struct
     schema_Wifi_VIF_Config *vap_row, wifi_vap_info_t *vap);
 
-/* The target of the repurposed private 2.4 GHz VAP (derive_repurposed_vap_config()) */
 #define REPURPOSED_VAP_TARGET_NAME VAP_PREFIX_HOTSPOT_SECURE "_2g"
 
 typedef enum {
-    ovsdb_vap_view_type,    // translated by its type
-    ovsdb_vap_view_private, // the repurposed VAP: translated as a private VAP, with its clients
-    ovsdb_vap_view_absent   // the target VAP without the repurposed role: no row
+    ovsdb_vap_view_type,
+    ovsdb_vap_view_private,
+    ovsdb_vap_view_absent
 } ovsdb_vap_view_t;
 
-/* How a VAP is published in the OVSDB tables. While OVSM supports it (repurposed_vap_supported),
- * the target VAP holding the repurposed role is a private VAP of the home network, and without the
- * role it is not part of the home network: it is absent, as the hotspot VAPs are from the OVSM
- * interface map. */
 static ovsdb_vap_view_t get_ovsdb_vap_view(const webconfig_external_ovsdb_t *proto,
     wifi_platform_property_t *wifi_prop, const wifi_vap_info_t *vap)
 {
@@ -89,7 +84,6 @@ static ovsdb_vap_view_t get_ovsdb_vap_view(const webconfig_external_ovsdb_t *pro
         ovsdb_vap_view_private : ovsdb_vap_view_absent;
 }
 
-/* The interface map entry of the private VAP on the radio of iface_map */
 static const wifi_interface_name_idex_map_t *get_private_interface_map(
     wifi_platform_property_t *wifi_prop, const wifi_interface_name_idex_map_t *iface_map)
 {
@@ -105,7 +99,6 @@ static const wifi_interface_name_idex_map_t *get_private_interface_map(
     }
     return NULL;
 }
-
 
 struct ovs_vapname_cloudvifname_map {
     char cloudvifname[64];
@@ -1216,8 +1209,6 @@ webconfig_error_t webconfig_ovsdb_encode(webconfig_t *config,
 
     webconfig_ovsdb_data.u.decoded.external_protos = (webconfig_external_ovsdb_t *)data;
     webconfig_ovsdb_data.descriptor = webconfig_data_descriptor_translate_from_ovsdb;
-    // OVSM sends the configuration of its tables, never a request of the repurposed vap, which a
-    // private subdoc of OneWifi decoded before can have left (encode_private_subdoc())
     if (webconfig_ovsdb_data.u.decoded.repurposed_vap != webconfig_repurposed_vap_unchanged) {
         wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s request of a decoded private subdoc not "
             "sent by OVSM (subdoc type %d)\n", __func__, __LINE__,
@@ -2419,9 +2410,6 @@ webconfig_error_t translate_private_vap_info_to_vif_config(wifi_vap_info_t *vap,
     return webconfig_error_none;
 }
 
-/* The repurposed VAP as the private VAP it follows: a copy without the repurposed name, which in
- * the rows marks a VAP repurposed away from its type and disables it (extender repurposing, see
- * translate_vap_info_to_ovsdb_common()). Freed by the caller. */
 static wifi_vap_info_t *repurposed_vap_as_private(const wifi_vap_info_t *vap)
 {
     wifi_vap_info_t *private_vap;
@@ -2436,10 +2424,6 @@ static wifi_vap_info_t *repurposed_vap_as_private(const wifi_vap_info_t *vap)
     return private_vap;
 }
 
-/* The repurposed private 2.4 GHz VAP is the private VAP it follows
- * (derive_repurposed_vap_config()): its row is the one of a private VAP, in the VLAN of the private
- * VAP on its radio, with the MAC filter it shares with that VAP. Only the identity (interface name,
- * BSSID) is its own. */
 static webconfig_error_t translate_repurposed_vap_info_to_vif_config(wifi_vap_info_t *vap,
     rdk_wifi_vap_info_t *rdk_vap, const wifi_interface_name_idex_map_t *iface_map,
     struct schema_Wifi_VIF_Config *vap_row, wifi_platform_property_t *wifi_prop,
@@ -2726,7 +2710,6 @@ webconfig_error_t   translate_vap_object_to_ovsdb_vif_config_for_dml(webconfig_s
 #endif /*_SR213_PRODUCT_REQ_*/
             }
 #endif /* !defined(_WNXL11BWL_PRODUCT_REQ_) && !defined(_PP203X_PRODUCT_REQ_) && !defined(_MERCURY_PRODUCT_REQ_)*/
-            // the target vap without the repurposed role is absent
             view = get_ovsdb_vap_view(proto, wifi_prop, vap);
             if ((rdk_vap->exists == false) || (view == ovsdb_vap_view_absent)) {
                 presence_mask |= (1 << vap->vap_index);
@@ -3255,9 +3238,6 @@ webconfig_error_t translate_private_vap_info_to_vif_state(wifi_vap_info_t *vap, 
     return webconfig_error_none;
 }
 
-/* The state of the repurposed private 2.4 GHz VAP, as
- * translate_repurposed_vap_info_to_vif_config(). Its minimum hardware mode, kept from the
- * configuration rows, is also the one of the private VAP. */
 static webconfig_error_t translate_repurposed_vap_info_to_vif_state(wifi_vap_info_t *vap,
     rdk_wifi_vap_info_t *rdk_vap, const wifi_interface_name_idex_map_t *iface_map,
     struct schema_Wifi_VIF_State *vap_row, wifi_platform_property_t *wifi_prop,
@@ -3532,8 +3512,6 @@ webconfig_error_t assoclist_update_assoc_map(rdk_wifi_vap_info_t *rdk_vap_info)
     return webconfig_error_none;
 }
 
-/* The clients of a VAP. Those of hotspot VAPs are not translated, except for the repurposed
- * private VAP (as_private), whose clients are those of a private VAP. */
 static webconfig_error_t translate_vap_clients_to_ovsdb_associated_clients(
     const rdk_wifi_vap_info_t *rdk_vap_info,
     const struct schema_Wifi_Associated_Clients **clients_table, unsigned int *client_count,
@@ -3837,7 +3815,6 @@ webconfig_error_t   translate_vap_object_to_ovsdb_vif_state_for_dml(webconfig_su
 #endif /*_SR213_PRODUCT_REQ_*/
             }
 #endif /*!defined(_WNXL11BWL_PRODUCT_REQ_) && !defined(_PP203X_PRODUCT_REQ_) && !defined(_MERCURY_PRODUCT_REQ_) */
-            // the target vap without the repurposed role is absent: OVSM removes its state row
             view = get_ovsdb_vap_view(proto, wifi_prop, vap);
             proto->vap_info[proto->num_vaps].exists = rdk_vap->exists &&
                 (view != ovsdb_vap_view_absent);
@@ -6023,9 +6000,6 @@ webconfig_error_t   translate_vap_object_to_ovsdb_vif_state(webconfig_subdoc_dat
 #endif /*_SR213_PRODUCT_REQ_*/
             }
 #endif /* !defined(_WNXL11BWL_PRODUCT_REQ_) && !defined(_PP203X_PRODUCT_REQ_) && !defined(_MERCURY_PRODUCT_REQ_)*/
-            // the target vap without the repurposed role is absent: OVSM removes its state row.
-            // With the role, its rows are those of the private vap it follows, from the DML
-            // subdoc that every change of it publishes, not from this one (no mac filter)
             view = get_ovsdb_vap_view(proto, wifi_prop, vap);
             proto->vap_info[proto->num_vaps].exists = rdk_vap->exists &&
                 (view != ovsdb_vap_view_absent);
@@ -7075,8 +7049,6 @@ webconfig_error_t   translate_vap_object_to_ovsdb_vif_config_for_xfinity(webconf
 #endif /* _SR213_PRODUCT_REQ_ */
             }
 #endif /*defined(_WNXL11BWL_PRODUCT_REQ_) && !defined(_PP203X_PRODUCT_REQ_) && !defined(_MERCURY_PRODUCT_REQ_) */
-            // the target vap is absent without the repurposed role, and with it a vap of the DML
-            // subdoc only (translate_vap_object_to_ovsdb_vif_state())
             view = get_ovsdb_vap_view(proto, wifi_prop, vap);
             if ((rdk_vap->exists == false) || (view != ovsdb_vap_view_type)) {
                 presence_mask |= (1 << vap->vap_index);

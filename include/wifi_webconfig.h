@@ -211,15 +211,9 @@ typedef struct {
     void *stats;
 } collect_subscribed_stats_t;
 
-/* The repurposed private 2.4 GHz VAP object of the private subdoc, of the cloud private blob and
- * of the cloud repurposed2gvap blob: "Repurposed2GVap": { "Enabled": <boolean> } */
 #define WIFI_REPURPOSED_VAP_OBJECT "Repurposed2GVap"
-/* The WebConfig subdoc of the repurposed VAP (webcfg metadata: group 2, bit 5), set on
- * WIFI_WEBCONFIG_REPURPOSED_VAP */
 #define WIFI_REPURPOSED_VAP_SUBDOC "repurposed2gvap"
 
-/* Repurposed private 2.4 GHz VAP request carried by the private subdoc.
- * Unchanged (the zero value) keeps the current setting. */
 typedef enum {
     webconfig_repurposed_vap_unchanged = 0,
     webconfig_repurposed_vap_disable,
@@ -254,7 +248,6 @@ typedef struct {
     nasta_query_t nasta_query;
     nasta_response_t *nasta_response;
     webconfig_repurposed_vap_t repurposed_vap;
-    // the repurposed vap runs WPA2-Personal (repurposed_vap_wpa2 of the RFC)
     bool repurposed_vap_wpa2;
 } webconfig_subdoc_decoded_data_t;
 

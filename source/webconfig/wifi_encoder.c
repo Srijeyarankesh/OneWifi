@@ -2162,7 +2162,6 @@ webconfig_error_t encode_repurposed_vap_object(webconfig_repurposed_vap_t config
         return webconfig_error_encode;
     }
 
-    // only an explicit request is carried
     if (config == webconfig_repurposed_vap_unchanged) {
         return webconfig_error_none;
     }
@@ -2173,7 +2172,6 @@ webconfig_error_t encode_repurposed_vap_object(webconfig_repurposed_vap_t config
     wifi_util_dbg_print(WIFI_WEBCONFIG, "%s:%d: %s Enabled:%d\n", __func__, __LINE__,
         WIFI_REPURPOSED_VAP_OBJECT, config == webconfig_repurposed_vap_enable);
 
-    // an enable request carries the repurposed vap configuration
     if (config == webconfig_repurposed_vap_enable) {
         if ((vap_info == NULL) || (rdk_vap_info == NULL)) {
             wifi_util_error_print(WIFI_WEBCONFIG, "%s:%d: NULL vap pointer\n", __func__, __LINE__);
@@ -2187,14 +2185,12 @@ webconfig_error_t encode_repurposed_vap_object(webconfig_repurposed_vap_t config
             return webconfig_error_encode;
         }
 #ifdef FEATURE_SUPPORT_WPS
-        // the wps methods and pin of the private 2.4 GHz vap, the vap object carries them only
-        // for private vap names
         if (cJSON_GetObjectItem(vap_obj, "WpsConfigMethodsEnabled") == NULL) {
             cJSON_AddNumberToObject(vap_obj, "WpsConfigMethodsEnabled",
                 vap_info->u.bss_info.wps.methods);
             cJSON_AddStringToObject(vap_obj, "WpsConfigPin", vap_info->u.bss_info.wps.pin);
         }
-#endif /* FEATURE_SUPPORT_WPS */
+#endif
     }
 
     return webconfig_error_none;
