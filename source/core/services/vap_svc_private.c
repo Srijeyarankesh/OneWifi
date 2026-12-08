@@ -131,10 +131,13 @@ int vap_svc_private_update(vap_svc_t *svc, unsigned int radio_index, wifi_vap_in
 #endif /* _SR213_PRODUCT_REQ_ */
         }
 #endif /* !defined(_PP203X_PRODUCT_REQ_) && !defined(_MERCURY_PRODUCT_REQ_) */
-        p_tgt_vap_map->vap_array[0].u.bss_info.enabled &= rdk_vap_info[i].exists;
-
         repurposed = isVapRepurposeTarget(map->vap_array[i].vap_index) &&
             (strcmp(map->vap_array[i].repurposed_vap_name, WIFI_REPURPOSED_PRIVATE_2G_NAME) == 0);
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+        rdk_vap_info[i].exists |= repurposed;
+#endif
+        p_tgt_vap_map->vap_array[0].u.bss_info.enabled &= rdk_vap_info[i].exists;
+
         if (repurposed) {
             wifi_util_dbg_print(WIFI_CTRL, "%s:%d: vap_index:%d wifi_hal_createVAP with the "
                 "repurposed role: enabled:%d bridge:%s\n", __func__, __LINE__,

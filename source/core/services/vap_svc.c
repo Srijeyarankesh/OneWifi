@@ -301,6 +301,9 @@ int vap_svc_start_stop(vap_svc_t *svc, unsigned int radio_index, bool enable)
     int repurposed_j;
     bool enabled[MAX_NUM_VAP_PER_RADIO] = { false };
     rdk_wifi_vap_info_t tgt_rdk_vaps[MAX_NUM_VAP_PER_RADIO], *rdk_vaps;
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+    rdk_wifi_vap_info_t *private_rdk;
+#endif
     wifi_vap_info_map_t *vap_map = NULL;
     wifi_vap_info_map_t *tgt_vap_map = (wifi_vap_info_map_t*)calloc(1, sizeof(wifi_vap_info_map_t));
 
@@ -407,6 +410,10 @@ int vap_svc_start_stop(vap_svc_t *svc, unsigned int radio_index, bool enable)
         memset(tgt_vap_map, 0, sizeof(wifi_vap_info_map_t));
         memcpy(&tgt_vap_map->vap_array[0], &vap_map->vap_array[repurposed_j], sizeof(wifi_vap_info_t));
         memcpy(&tgt_rdk_vaps[0], &rdk_vaps[repurposed_j], sizeof(rdk_wifi_vap_info_t));
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+        private_rdk = get_wifidb_rdk_vap_info(getPrivateApFromRadioIndex(i));
+        tgt_rdk_vaps[0].exists = (private_rdk != NULL) && private_rdk->exists;
+#endif
         tgt_vap_map->num_vaps = 1;
         enabled[0] = tgt_vap_map->vap_array[0].u.bss_info.enabled;
         tgt_vap_map->vap_array[0].u.bss_info.enabled &= (enable && tgt_rdk_vaps[0].exists);

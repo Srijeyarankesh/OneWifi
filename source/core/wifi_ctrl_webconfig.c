@@ -2470,6 +2470,9 @@ static int repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable, const wifi_vap_i
     }
     map->num_vaps = 1;
     memcpy(&rdk_vap_info, get_wifidb_rdk_vap_info(vap_index), sizeof(rdk_vap_info));
+#if defined(_WNXL11BWL_PRODUCT_REQ_)
+    force |= !rdk_vap_info.exists;
+#endif
     if (vap_config != NULL) {
         memcpy(&map->vap_array[0], vap_config, sizeof(wifi_vap_info_t));
     } else if (derive_repurposed_vap_config(&mgr->hal_cap.wifi_prop, mgr->radio_config,
