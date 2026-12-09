@@ -308,7 +308,6 @@ typedef struct wifi_ctrl {
     bool                multiap_sta_enabled;
     int                 multiap_timer_id;
     bool                repurposed_vap_status;
-    bool                repurposed_vap_clients_resync;
     bool                repurposed_security_converted;
     repurposed_vap_security_mode_t repurposed_security_original[MAX_VAP];
     bool                repurposed_request_pending;

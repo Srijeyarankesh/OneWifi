@@ -61,8 +61,6 @@ typedef struct {
 
     bool sec_schema_is_legacy;
 
-    bool repurposed_vap_supported;
-
 /* TBD: place for next arrays and other data, in particular
  *
  * * the supplementary STATE data read from OneWifi Manager

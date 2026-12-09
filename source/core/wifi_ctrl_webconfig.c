@@ -589,14 +589,6 @@ int webconfig_analyze_pending_states(wifi_ctrl_t *ctrl)
         case ctrl_webconfig_state_vap_all_cfg_rsp_pending:
             type = webconfig_subdoc_type_dml;
             webconfig_send_dml_subdoc_status(ctrl);
-            if (ctrl->repurposed_vap_clients_resync) {
-                ctrl->repurposed_vap_clients_resync = false;
-                wifi_util_dbg_print(WIFI_CTRL, "%s:%d: full client list after the DML subdoc of a "
-                    "role change\n", __func__, __LINE__);
-                ctrl->webconfig_state |=
-                    ctrl_webconfig_state_associated_clients_full_cfg_rsp_pending;
-                webconfig_send_full_associate_status(ctrl);
-            }
             break;
         case ctrl_webconfig_state_factoryreset_cfg_rsp_pending:
             type = webconfig_subdoc_type_dml;
@@ -2441,7 +2433,6 @@ static void repurposed_vap_role_settle(wifi_ctrl_t *ctrl, int vap_index, bool ap
             __func__, __LINE__, vap_index, applied, repurposed);
         ctrl->webconfig_state |= (ctrl_webconfig_state_macfilter_cfg_rsp_pending |
             ctrl_webconfig_state_vap_all_cfg_rsp_pending);
-        ctrl->repurposed_vap_clients_resync = true;
     }
 }
 
