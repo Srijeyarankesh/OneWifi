@@ -21649,7 +21649,7 @@ Repurposed2GVap_GetParamStringValue
         SubdocData: the repurposed2gvap blob of webcfg (base64
         msgpack), handed to the webconfig framework, which applies
         it and acknowledges it to webcfg; the set returns before the
-        apply.
+        apply. Refused when the value is missing or empty.
 
     argument:   ANSC_HANDLE                 hInsContext,
                 The instance handle;
@@ -21673,7 +21673,21 @@ Repurposed2GVap_SetParamStringValue
 {
     UNREFERENCED_PARAMETER(hInsContext);
 
+    if ((ParamName == NULL) || (pString == NULL)) {
+        wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s set without data\n", __func__, __LINE__,
+            (ParamName != NULL) ? ParamName : "parameter");
+        return FALSE;
+    }
+
     if (AnscEqualString(ParamName, "SubdocData", TRUE)) {
+        if (pString[0] == '\0') {
+            wifi_util_error_print(WIFI_DMCLI, "%s:%d: %s set with an empty blob\n", __func__,
+                __LINE__, ParamName);
+            return FALSE;
+        }
+
+        wifi_util_dbg_print(WIFI_DMCLI, "%s:%d: %s set, %zu bytes\n", __func__, __LINE__,
+            ParamName, strlen(pString));
         webconf_process_repurposed_vap(pString);
         return TRUE;
     }
