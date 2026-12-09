@@ -398,6 +398,7 @@ int getRepurposeTargetVapIndex(void);
 bool isVapRepurposeTarget(unsigned int vap_index);
 bool isVapRepurposed(unsigned int vap_index);
 bool isVapPrivateNetwork(unsigned int vap_index);
+#define REPURPOSED_L2NET_RELEASED_FILE "/tmp/.repurposed_l2net_released"
 int init_repurposed_vap_config(void);
 int sync_repurposed_vap_bridge_members(bool repurposed);
 int webconfig_hal_repurposed_vap_apply(wifi_ctrl_t *ctrl, bool enable,

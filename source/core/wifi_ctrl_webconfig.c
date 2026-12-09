@@ -2038,12 +2038,11 @@ static int l2net_get_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, char *va
     return RETURN_OK;
 }
 
-static bool l2net_hotspot_members_released;
-
 static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, const char *ifname)
 {
     char name[64], value[256];
     bool present, listed, others;
+    FILE *fp;
 
     if (l2net_get_wifi_members(ccsp, instance, value, sizeof(value), &present) != RETURN_OK) {
         return RETURN_ERR;
@@ -2064,7 +2063,10 @@ static int l2net_release_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to delete %s\n", __func__, __LINE__, name);
         return RETURN_ERR;
     }
-    l2net_hotspot_members_released = true;
+    fp = fopen(REPURPOSED_L2NET_RELEASED_FILE, "w");
+    if (fp != NULL) {
+        fclose(fp);
+    }
     return RETURN_OK;
 }
 
@@ -2079,7 +2081,7 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         return RETURN_ERR;
     }
     l2net_members_check(value, ifname, &listed, &others);
-    if (listed || others || (!present && !l2net_hotspot_members_released)) {
+    if (listed || others || (!present && (access(REPURPOSED_L2NET_RELEASED_FILE, F_OK) != 0))) {
         return RETURN_OK;
     }
     snprintf(name, sizeof(name), L2NET_WIFI_MEMBERS, instance);
@@ -2092,7 +2094,7 @@ static int l2net_restore_wifi_members(wifi_ccsp_desc_t *ccsp, int instance, cons
         return RETURN_ERR;
     }
     *changed = true;
-    l2net_hotspot_members_released = false;
+    unlink(REPURPOSED_L2NET_RELEASED_FILE);
     return RETURN_OK;
 }
 
@@ -2265,7 +2267,6 @@ int init_repurposed_vap_config(void)
     wifi_vap_info_t vap_info;
 
     mgr->ctrl.repurposed_vap_status = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
-    l2net_hotspot_members_released = false;
 
     if ((vap_index < 0) || (get_wifi_db_rfc_parameters()->repurposed_vap_enable == false)) {
         wifi_util_dbg_print(WIFI_CTRL, "%s:%d: boot: target vap_index:%d rfc:%d, not repurposed\n",
