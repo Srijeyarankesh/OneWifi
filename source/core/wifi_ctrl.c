@@ -3037,6 +3037,8 @@ wifi_rfc_dml_parameters_t *get_ctrl_rfc_parameters(void)
     wifi_mgr_t *g_wifi_mgr = get_wifimgr_obj();
     g_wifi_mgr->ctrl.rfc_params.repurposed_vap_enable =
         g_wifi_mgr->rfc_dml_parameters.repurposed_vap_enable;
+    g_wifi_mgr->ctrl.rfc_params.repurposed_vap_security_mode =
+        g_wifi_mgr->rfc_dml_parameters.repurposed_vap_security_mode;
     g_wifi_mgr->ctrl.rfc_params.wifipasspoint_rfc =
         g_wifi_mgr->rfc_dml_parameters.wifipasspoint_rfc;
     g_wifi_mgr->ctrl.rfc_params.wifiinterworking_rfc =
