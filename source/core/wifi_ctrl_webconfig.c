@@ -2550,7 +2550,9 @@ static int webconfig_hal_repurposed_vap_request_apply(wifi_ctrl_t *ctrl,
             wifi_util_error_print(WIFI_CTRL, "%s:%d: failed to persist the RFC\n", __func__,
                 __LINE__);
         }
-        notify_repurposed_vap_enable(ctrl, enable);
+        if (ctrl->repurposed_request_pending && (ctrl->repurposed_request_enable == enable)) {
+            notify_repurposed_vap_param(ctrl, WIFI_REPURPOSED_VAP_ENABLE, enable);
+        }
     }
 
     repurposed_vap_role_settle(ctrl, vap_index, applied);
@@ -2567,11 +2569,8 @@ int publish_repurposed_vap_status(wifi_ctrl_t *ctrl)
     }
     wifi_util_dbg_print(WIFI_CTRL, "%s:%d: feature %d -> %d\n", __func__, __LINE__,
         ctrl->repurposed_vap_status, enabled);
-    if (notify_repurposed_vap_status(ctrl, enabled) != RETURN_OK) {
-        return RETURN_ERR;
-    }
     ctrl->repurposed_vap_status = enabled;
-    return RETURN_OK;
+    return notify_repurposed_vap_param(ctrl, WIFI_REPURPOSED_VAP_STATUS, enabled);
 }
 
 static bool repurposed_vap_request_report(wifi_ctrl_t *ctrl,

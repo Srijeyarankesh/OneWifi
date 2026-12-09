@@ -21446,3 +21446,125 @@ TCM_SetParamBoolValue
 
     return FALSE;
 }
+
+/***********************************************************************
+
+ APIs for Object:
+
+    WiFi.Repurposed2GVap.
+
+    *  Repurposed2GVap_GetParamBoolValue
+    *  Repurposed2GVap_SetParamBoolValue
+
+***********************************************************************/
+/**********************************************************************
+
+    caller:     owner of this object
+
+    prototype:
+
+        BOOL
+        Repurposed2GVap_GetParamBoolValue
+            (
+                ANSC_HANDLE                 hInsContext,
+                char*                       ParamName,
+                BOOL*                       pBool
+            );
+
+    description:
+
+        This function is called to retrieve Boolean parameter value;
+
+        Enable: the repurposed private 2.4 GHz VAP feature flag, as
+        persisted in wifidb (Wifi_Rfc_Config repurposed_vap_enable).
+
+        Status: TRUE once the feature is enabled and the target VAP
+        holds the repurposed role; FALSE on a device without a VAP
+        to repurpose.
+
+    argument:   ANSC_HANDLE                 hInsContext,
+                The instance handle;
+
+                char*                       ParamName,
+                The parameter name;
+
+                BOOL*                       pBool
+                The buffer of returned boolean value;
+
+    return:     TRUE if succeeded.
+
+**********************************************************************/
+BOOL
+Repurposed2GVap_GetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL*                       pBool
+    )
+{
+    UNREFERENCED_PARAMETER(hInsContext);
+
+    if (AnscEqualString(ParamName, "Enable", TRUE)) {
+        *pBool = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
+        return TRUE;
+    }
+    if (AnscEqualString(ParamName, "Status", TRUE)) {
+        *pBool = (getRepurposeTargetVapIndex() >= 0) && get_wifictrl_obj()->repurposed_vap_status;
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+/**********************************************************************
+
+    caller:     owner of this object
+
+    prototype:
+
+        BOOL
+        Repurposed2GVap_SetParamBoolValue
+            (
+                ANSC_HANDLE                 hInsContext,
+                char*                       ParamName,
+                BOOL                        bValue
+            );
+
+    description:
+
+        This function is called to set BOOL parameter value;
+
+        Enable: queues the enable or disable request to the control
+        thread, which applies it and persists the flag; the set
+        returns before the apply. Refused when the device has no VAP
+        to repurpose or the enable cannot be derived from the private
+        VAPs. Status is read-only.
+
+    argument:   ANSC_HANDLE                 hInsContext,
+                The instance handle;
+
+                char*                       ParamName,
+                The parameter name;
+
+                BOOL                        bValue
+                The updated BOOL value;
+
+    return:     TRUE if succeeded.
+
+**********************************************************************/
+BOOL
+Repurposed2GVap_SetParamBoolValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        BOOL                        bValue
+    )
+{
+    UNREFERENCED_PARAMETER(hInsContext);
+
+    if (AnscEqualString(ParamName, "Enable", TRUE)) {
+        return (set_repurposed_vap_enable(bValue) == RETURN_OK) ? TRUE : FALSE;
+    }
+
+    return FALSE;
+}

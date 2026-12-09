@@ -854,7 +854,7 @@ int notify_wifi_sec_mode_enabled(wifi_ctrl_t *ctrl, int ap_index, char *old_mode
     return RETURN_OK;
 }
 
-int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable)
+int notify_repurposed_vap_param(wifi_ctrl_t *ctrl, const char *name, bool value)
 {
     bus_error_t rc;
     char str[128];
@@ -864,40 +864,14 @@ int notify_repurposed_vap_enable(wifi_ctrl_t *ctrl, bool enable)
         return RETURN_ERR;
     }
 
-    snprintf(str, sizeof(str), "%s,16,%s,%s,3", WIFI_REPURPOSED_VAP_ENABLE,
-        enable ? "true" : "false", enable ? "false" : "true");
+    snprintf(str, sizeof(str), "%s,16,%s,%s,3", name, value ? "true" : "false",
+        value ? "false" : "true");
 
     wifi_util_dbg_print(WIFI_CTRL, "%s:%d: sending str %s as notification to "
         "WIFI_NOTIFY_SYNC_COMPONENT\n", __func__, __LINE__, str);
     rc = get_bus_descriptor()->bus_set_string_fn(&ctrl->handle, WIFI_NOTIFY_SYNC_COMPONENT, str);
     if (rc != bus_error_success) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: bus: bus_set_string_fn Failed %d\n", __func__,
-            __LINE__, rc);
-        return RETURN_ERR;
-    }
-    return RETURN_OK;
-}
-
-int notify_repurposed_vap_status(wifi_ctrl_t *ctrl, bool enabled)
-{
-    bus_error_t rc;
-    raw_data_t rdata;
-
-    if (ctrl == NULL) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: NULL Pointer \n", __func__, __LINE__);
-        return RETURN_ERR;
-    }
-
-    memset(&rdata, 0, sizeof(raw_data_t));
-    rdata.data_type = bus_data_type_boolean;
-    rdata.raw_data.b = enabled;
-
-    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s %d\n", __func__, __LINE__,
-        WIFI_REPURPOSED_VAP_STATUS, enabled);
-    rc = get_bus_descriptor()->bus_event_publish_fn(&ctrl->handle, WIFI_REPURPOSED_VAP_STATUS,
-        &rdata);
-    if ((rc != bus_error_success) && (rc != bus_error_nosubscribers)) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: bus_event_publish_fn failed %d\n", __func__,
             __LINE__, rc);
         return RETURN_ERR;
     }
@@ -4732,67 +4706,28 @@ bus_error_t set_force_vap_apply(char *name, raw_data_t *p_data, bus_user_data_t 
     return bus_error_invalid_input;
 }
 
-bus_error_t get_repurposed_vap_param(char *name, raw_data_t *p_data, bus_user_data_t *user_data)
+int set_repurposed_vap_enable(bool enable)
 {
-    (void)user_data;
-    int vap_index = getRepurposeTargetVapIndex();
-
-    if ((name == NULL) || (p_data == NULL)) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: property name is not found\r\n", __func__,
-            __LINE__);
-        return bus_error_invalid_input;
-    }
-
-    p_data->data_type = bus_data_type_boolean;
-    if (strcmp(name, WIFI_REPURPOSED_VAP_ENABLE) == 0) {
-        p_data->raw_data.b = get_wifi_db_rfc_parameters()->repurposed_vap_enable;
-    } else if (strcmp(name, WIFI_REPURPOSED_VAP_STATUS) == 0) {
-        p_data->raw_data.b = (vap_index >= 0) &&
-            ((wifi_ctrl_t *)get_wifictrl_obj())->repurposed_vap_status;
-    } else {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: Invalid name : %s\r\n", __func__, __LINE__, name);
-        return bus_error_invalid_input;
-    }
-    p_data->raw_data_len = sizeof(p_data->raw_data.b);
-
-    return bus_error_success;
-}
-
-bus_error_t set_repurposed_vap_enable(char *name, raw_data_t *p_data, bus_user_data_t *user_data)
-{
-    (void)user_data;
     wifi_ctrl_t *ctrl = (wifi_ctrl_t *)get_wifictrl_obj();
     webconfig_subdoc_data_t *data;
 
-    if ((name == NULL) || (p_data == NULL) || (strcmp(name, WIFI_REPURPOSED_VAP_ENABLE) != 0)) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: property name is not found\r\n", __func__,
-            __LINE__);
-        return bus_error_invalid_input;
-    }
-
-    if (p_data->data_type != bus_data_type_boolean) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: %s wrong bus data_type:%x\n", __func__, __LINE__,
-            name, p_data->data_type);
-        return bus_error_invalid_input;
-    }
-
     if (getRepurposeTargetVapIndex() < 0) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: no vap to repurpose\n", __func__, __LINE__);
-        return bus_error_invalid_operation;
+        return RETURN_ERR;
     }
 
     data = (webconfig_subdoc_data_t *)malloc(sizeof(webconfig_subdoc_data_t));
     if (data == NULL) {
         wifi_util_error_print(WIFI_CTRL, "%s:%d: Malloc failed for name %s\n", __func__, __LINE__,
-            name);
-        return bus_error_general;
+            WIFI_REPURPOSED_VAP_ENABLE);
+        return RETURN_ERR;
     }
 
     wifi_util_info_print(WIFI_CTRL, "%s:%d: %s set to %d, target vap_index:%d\n", __func__,
-        __LINE__, name, p_data->raw_data.b, getRepurposeTargetVapIndex());
-    if (encode_repurposed_vap_request(ctrl, p_data->raw_data.b, data) != RETURN_OK) {
+        __LINE__, WIFI_REPURPOSED_VAP_ENABLE, enable, getRepurposeTargetVapIndex());
+    if (encode_repurposed_vap_request(ctrl, enable, data) != RETURN_OK) {
         free(data);
-        return bus_error_general;
+        return RETURN_ERR;
     }
 
     push_event_to_ctrl_queue(data->u.encoded.raw, strlen(data->u.encoded.raw),
@@ -4800,7 +4735,7 @@ bus_error_t set_repurposed_vap_enable(char *name, raw_data_t *p_data, bus_user_d
     webconfig_data_free(data);
     free(data);
 
-    return bus_error_success;
+    return RETURN_OK;
 }
 
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data)
@@ -5223,12 +5158,6 @@ void bus_register_handlers(wifi_ctrl_t *ctrl)
                                 { WIFI_NASTA_RESPONSE_EVENT, bus_element_type_event,
                                     { NULL, NULL, NULL, NULL, eventSubHandler, NULL }, slow_speed, ZERO_TABLE,
                                     { bus_data_type_string, false, 0, 0, 0, NULL } },
-                                { WIFI_REPURPOSED_VAP_ENABLE, bus_element_type_property,
-                                    { get_repurposed_vap_param, set_repurposed_vap_enable, NULL, NULL, NULL, NULL }, slow_speed, ZERO_TABLE,
-                                    { bus_data_type_boolean, true, 0, 0, 0, NULL } },
-                                { WIFI_REPURPOSED_VAP_STATUS, bus_element_type_event,
-                                    { get_repurposed_vap_param, NULL, NULL, NULL, eventSubHandler, NULL }, slow_speed, ZERO_TABLE,
-                                    { bus_data_type_boolean, false, 0, 0, 0, NULL } },
                                 { WIFI_WEBCONFIG_REPURPOSED_VAP, bus_element_type_method,
                                     { NULL, set_repurposed_vap_subdoc, NULL, NULL, NULL, NULL }, slow_speed, ZERO_TABLE,
                                     { bus_data_type_string, true, 0, 0, 0, NULL } },
