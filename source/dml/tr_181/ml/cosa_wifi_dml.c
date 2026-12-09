@@ -21455,6 +21455,8 @@ TCM_SetParamBoolValue
 
     *  Repurposed2GVap_GetParamBoolValue
     *  Repurposed2GVap_SetParamBoolValue
+    *  Repurposed2GVap_GetParamStringValue
+    *  Repurposed2GVap_SetParamStringValue
 
 ***********************************************************************/
 /**********************************************************************
@@ -21564,6 +21566,116 @@ Repurposed2GVap_SetParamBoolValue
 
     if (AnscEqualString(ParamName, "Enable", TRUE)) {
         return (set_repurposed_vap_enable(bValue) == RETURN_OK) ? TRUE : FALSE;
+    }
+
+    return FALSE;
+}
+
+/**********************************************************************
+
+    caller:     owner of this object
+
+    prototype:
+
+        ULONG
+        Repurposed2GVap_GetParamStringValue
+            (
+                ANSC_HANDLE                 hInsContext,
+                char*                       ParamName,
+                char*                       pValue,
+                ULONG*                      pUlSize
+            );
+
+    description:
+
+        This function is called to retrieve string parameter value;
+
+        SubdocData: write-only, read as an empty string.
+
+    argument:   ANSC_HANDLE                 hInsContext,
+                The instance handle;
+
+                char*                       ParamName,
+                The parameter name;
+
+                char*                       pValue,
+                The string value buffer;
+
+                ULONG*                      pUlSize
+                The buffer of length of string value;
+
+    return:     0 if succeeded;
+                -1 if not supported.
+
+**********************************************************************/
+ULONG
+Repurposed2GVap_GetParamStringValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        char*                       pValue,
+        ULONG*                      pUlSize
+    )
+{
+    UNREFERENCED_PARAMETER(hInsContext);
+    UNREFERENCED_PARAMETER(pUlSize);
+
+    if (AnscEqualString(ParamName, "SubdocData", TRUE)) {
+        pValue[0] = '\0';
+        return 0;
+    }
+
+    return -1;
+}
+
+/**********************************************************************
+
+    caller:     owner of this object
+
+    prototype:
+
+        BOOL
+        Repurposed2GVap_SetParamStringValue
+            (
+                ANSC_HANDLE                 hInsContext,
+                char*                       ParamName,
+                char*                       pString
+            );
+
+    description:
+
+        This function is called to set string parameter value;
+
+        SubdocData: the repurposed2gvap blob of webcfg (base64
+        msgpack), handed to the webconfig framework, which applies
+        it and acknowledges it to webcfg; the set returns before the
+        apply.
+
+    argument:   ANSC_HANDLE                 hInsContext,
+                The instance handle;
+
+                char*                       ParamName,
+                The parameter name;
+
+                char*                       pString
+                The updated string value;
+
+    return:     TRUE if succeeded.
+
+**********************************************************************/
+BOOL
+Repurposed2GVap_SetParamStringValue
+    (
+        ANSC_HANDLE                 hInsContext,
+        char*                       ParamName,
+        char*                       pString
+    )
+{
+    UNREFERENCED_PARAMETER(hInsContext);
+
+    if (AnscEqualString(ParamName, "SubdocData", TRUE)) {
+        webconf_process_repurposed_vap(pString);
+        return TRUE;
     }
 
     return FALSE;

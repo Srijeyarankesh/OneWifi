@@ -4843,32 +4843,6 @@ void repurposed_vap_request_done(bool enable, bool applied)
     pthread_mutex_unlock(&g_repurposed_request.lock);
 }
 
-extern void webconf_process_repurposed_vap(const char *enb);
-bus_error_t set_repurposed_vap_subdoc(char *name, raw_data_t *p_data, bus_user_data_t *user_data)
-{
-    (void)name;
-    (void)user_data;
-    char *pTmp = NULL;
-
-    if (p_data == NULL) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: %s set without data\n", __func__, __LINE__,
-            WIFI_WEBCONFIG_REPURPOSED_VAP);
-        return bus_error_invalid_input;
-    }
-    pTmp = (char *)p_data->raw_data.bytes;
-    if ((p_data->data_type != bus_data_type_string) || (pTmp == NULL)) {
-        wifi_util_error_print(WIFI_CTRL, "%s:%d: wrong bus data_type:%x\n", __func__, __LINE__,
-            p_data->data_type);
-        return bus_error_invalid_input;
-    }
-
-    wifi_util_dbg_print(WIFI_CTRL, "%s:%d: %s set, %u bytes\n", __func__, __LINE__,
-        WIFI_WEBCONFIG_REPURPOSED_VAP, p_data->raw_data_len);
-    webconf_process_repurposed_vap(pTmp);
-
-    return bus_error_success;
-}
-
 void register_endpoint_components(wifi_ctrl_t *ctrl)
 {
     int rc = bus_error_success;
@@ -5158,9 +5132,6 @@ void bus_register_handlers(wifi_ctrl_t *ctrl)
                                 { WIFI_NASTA_RESPONSE_EVENT, bus_element_type_event,
                                     { NULL, NULL, NULL, NULL, eventSubHandler, NULL }, slow_speed, ZERO_TABLE,
                                     { bus_data_type_string, false, 0, 0, 0, NULL } },
-                                { WIFI_WEBCONFIG_REPURPOSED_VAP, bus_element_type_method,
-                                    { NULL, set_repurposed_vap_subdoc, NULL, NULL, NULL, NULL }, slow_speed, ZERO_TABLE,
-                                    { bus_data_type_string, true, 0, 0, 0, NULL } },
     };
 
     rc = get_bus_descriptor()->bus_open_fn(&ctrl->handle, component_name);

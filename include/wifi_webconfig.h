@@ -42,7 +42,6 @@ extern "C" {
 #define WIFI_WEBCONFIG_GET_NULL_SUBDOC  "Device.WiFi.Null"
 #define WIFI_WEBCONFIG_IGNITEWIFI "Device.WiFi.Ignite.SubdocData"
 #define WIFI_WEBCONFIG_IGNITE_LQ_THRESHOLD "Device.WiFi.Ignite.LinkQualityThreshold"
-#define WIFI_WEBCONFIG_REPURPOSED_VAP "Device.WiFi.Repurposed2GVap.SubdocData"
 
 #define DEVICE_WIFI_SSID                "Device.WiFi.SSID.%d.SSID"
 #define DEVICE_WIFI_KEYPASSPHRASE       "Device.WiFi.AccessPoint.%d.Security.X_COMCAST-COM_KeyPassphrase"

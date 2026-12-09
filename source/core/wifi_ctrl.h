@@ -406,6 +406,7 @@ int webconfig_hal_repurposed_vap_force_apply(wifi_ctrl_t *ctrl);
 int webconfig_hal_repurposed_vap_security_apply(wifi_ctrl_t *ctrl, bool wpa2);
 int notify_repurposed_vap_param(wifi_ctrl_t *ctrl, const char *name, bool value);
 int set_repurposed_vap_enable(bool enable);
+void webconf_process_repurposed_vap(const char *enb);
 int encode_repurposed_vap_request(wifi_ctrl_t *ctrl, bool enable, webconfig_subdoc_data_t *data);
 int apply_repurposed_vap_request(bool enable, unsigned int timeout_sec);
 bool repurposed_vap_request_waited(bool enable);
