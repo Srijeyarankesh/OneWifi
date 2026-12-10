@@ -1,6 +1,6 @@
 {
   "name": "Wifi_Rdk_Database",
-  "version": "1.00.057",
+  "version": "1.00.058",
   "cksum": "1532152289 61335",
   "tables": {
     "Wifi_Device_Config": {
