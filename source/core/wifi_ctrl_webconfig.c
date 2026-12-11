@@ -954,11 +954,7 @@ bool repurposed_vap_wpa2_get(void)
 {
     wifi_security_modes_t mode = get_wifi_db_rfc_parameters()->repurposed_vap_security_mode;
 
-#if defined(_WNXL11BWL_PRODUCT_REQ_)
     return mode != wifi_security_mode_wpa3_compatibility;
-#else
-    return mode == wifi_security_mode_wpa2_personal;
-#endif
 }
 
 int repurposed_vap_security_mode_set(unsigned int vap_index, wifi_security_modes_t mode)
